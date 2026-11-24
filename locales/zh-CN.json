@@ -480,5 +480,8 @@
   "calendar.quickadd.noSubgroups": "无子分组",
   "calendar.location.searching": "正在搜索地点…",
   "calendar.location.noResults": "未找到地点",
-  "calendar.location.failed": "无法搜索地点"
+  "calendar.location.failed": "无法搜索地点",
+  "calendar.file.searching": "正在搜索文件…",
+  "calendar.file.noResults": "未找到文件",
+  "calendar.file.failed": "无法搜索文件"
 }

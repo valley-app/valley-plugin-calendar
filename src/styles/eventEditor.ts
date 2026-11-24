@@ -261,6 +261,7 @@ export const eventEditorStyles = `/* ── Calendar editor modal ────�
   font-size: var(--small-font-size);
 }
 .calendar-location-input:focus { outline: none; border-color: var(--accent-color); }
+.calendar-location-input[aria-invalid='true'] { border-color: var(--tint-red-text); }
 .calendar-location-input::placeholder { color: var(--text-tertiary); }
 .calendar-location-hits {
   display: flex;

@@ -5,27 +5,183 @@ import { classifyFilePath, fileExtension, type FileKind } from '@valley/plugin-s
 import { AudioGlyph, FileGlyph, ImageGlyph, MapPin, Navigation, VideoGlyph, X } from './icons'
 import { uiText } from './localization'
 
-// ── FilePathInput ─────────────────────────────────────────────────────────────
-// Linked-file picker shared by the Todo inline editor and the calendar quick-add.
-// Search and ranking are owned by the host resource API.
+// ── FileSearchField ───────────────────────────────────────────────────────────
+// Realm-file search for the quick-add editor (24 Nov). Drawn in the plugin
+// document like LocationField: the host ResourcePicker's result list lives
+// outside the editor popover, so picking a result closed the whole editor.
+// A pick clears the field and keeps focus, so several files go in a row.
 
-export function FilePathInput({
-  value,
-  onChange,
-  disabled,
+const FILE_GLYPHS: Partial<Record<FileKind, (p: { className?: string }) => ReactElement>> = {
+  image: ImageGlyph,
+  audio: AudioGlyph,
+  video: VideoGlyph
+}
+
+export function FileSearchField({
+  onPick,
+  onCancel,
+  exclude = [],
+  disabled = false,
+  autoFocus = false,
   placeholder,
   ariaLabel
 }: {
-  value: string
-  onChange: (v: string) => void
+  onPick: (path: string) => void
+  onCancel?: () => void
+  exclude?: readonly string[]
   disabled?: boolean
-  /** Two pickers on one form must not share an accessible name — pass both when
-   *  the surface has more than one (a linked note beside an attachment). */
-  placeholder?: string
-  ariaLabel?: string
+  autoFocus?: boolean
+  placeholder: string
+  ariaLabel: string
 }): ReactElement {
-  const ResourcePicker = api.ui.ResourcePicker
-  return <ResourcePicker value={value} onChange={onChange} kinds={['attachment']} placeholder={placeholder ?? uiText('auto.e7de9576dc00')} disabled={disabled} ariaLabel={ariaLabel ?? uiText('auto.8410192cbb1f')} allowCustom={false} />
+  const inputRef = React.useRef<HTMLInputElement>(null)
+  const [text, setText] = React.useState('')
+  const [hits, setHits] = React.useState<ResourceSearchResult[]>([])
+  const [active, setActive] = React.useState(0)
+  const [status, setStatus] = React.useState<'idle' | 'searching' | 'done' | 'failed'>('idle')
+  const [open, setOpen] = React.useState(false)
+  const timer = React.useRef<number | null>(null)
+  const token = React.useRef(0)
+  React.useEffect(() => { if (autoFocus) inputRef.current?.focus() }, [autoFocus])
+  React.useEffect(() => () => { if (timer.current !== null) window.clearTimeout(timer.current) }, [])
+
+  const pathOf = (hit: ResourceSearchResult): string => (hit.value || hit.id).trim()
+  const shown = hits.filter((hit) => !exclude.includes(pathOf(hit)))
+
+  const search = (raw: string): void => {
+    if (timer.current !== null) window.clearTimeout(timer.current)
+    const mine = ++token.current
+    const query = raw.trim()
+    if (!query) {
+      setHits([])
+      setStatus('idle')
+      setOpen(false)
+      return
+    }
+    setOpen(true)
+    setStatus('searching')
+    timer.current = window.setTimeout(() => {
+      void api.resources.search({ query, kinds: ['attachment'], limit: 8 }).then(
+        (results) => {
+          if (mine !== token.current) return
+          setHits(results)
+          setActive(0)
+          setStatus('done')
+        },
+        () => {
+          if (mine !== token.current) return
+          setHits([])
+          setStatus('failed')
+        }
+      )
+    }, 150)
+  }
+
+  const pick = (hit: ResourceSearchResult): void => {
+    if (timer.current !== null) window.clearTimeout(timer.current)
+    token.current++
+    setText('')
+    setHits([])
+    setStatus('idle')
+    setOpen(false)
+    onPick(pathOf(hit))
+    inputRef.current?.focus()
+  }
+
+  return (
+    <div className="calendar-location">
+      <div className="calendar-location-row">
+        <input
+          ref={inputRef}
+          className="calendar-location-input"
+          type="text"
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={open}
+          aria-label={ariaLabel}
+          placeholder={placeholder}
+          value={text}
+          disabled={disabled}
+          autoComplete="off"
+          spellCheck={false}
+          onFocus={() => { if (text.trim() && hits.length > 0) setOpen(true) }}
+          onBlur={() => setOpen(false)}
+          onChange={(event) => {
+            setText(event.currentTarget.value)
+            search(event.currentTarget.value)
+          }}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) return
+            if (event.key === 'ArrowDown' && shown.length > 0) {
+              event.preventDefault()
+              setOpen(true)
+              setActive((index) => (index + 1) % shown.length)
+            } else if (event.key === 'ArrowUp' && shown.length > 0) {
+              event.preventDefault()
+              setActive((index) => (index <= 0 ? shown.length - 1 : index - 1))
+            } else if (event.key === 'Enter') {
+              event.preventDefault()
+              event.stopPropagation()
+              const hit = shown[Math.min(active, shown.length - 1)]
+              if (open && hit) pick(hit)
+            } else if (event.key === 'Escape' && (open || onCancel)) {
+              event.preventDefault()
+              event.stopPropagation()
+              if (open) {
+                token.current++
+                setOpen(false)
+              } else onCancel?.()
+            }
+          }}
+        />
+        {onCancel && (
+          <button
+            className="calendar-field-btn"
+            type="button"
+            title={uiText('calendar.editor.close')}
+            aria-label={uiText('calendar.editor.close')}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={onCancel}
+          >
+            <X />
+          </button>
+        )}
+      </div>
+      {open && (
+        <ul className="calendar-location-hits" role="listbox" aria-label={ariaLabel}>
+          {status === 'searching' && shown.length === 0 && (
+            <li className="calendar-location-status" role="status">{uiText('calendar.file.searching')}</li>
+          )}
+          {status === 'done' && shown.length === 0 && (
+            <li className="calendar-location-status" role="status">{uiText('calendar.file.noResults')}</li>
+          )}
+          {status === 'failed' && (
+            <li className="calendar-location-status" role="status">{uiText('calendar.file.failed')}</li>
+          )}
+          {shown.map((hit, index) => {
+            const path = pathOf(hit)
+            const Glyph = FILE_GLYPHS[classifyFilePath(path)] ?? FileGlyph
+            const folder = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''
+            return (
+              <li key={`${hit.kind}:${hit.id}`} role="option" aria-selected={index === active}>
+                <button
+                  type="button"
+                  className={index === active ? 'calendar-location-hit is-active' : 'calendar-location-hit'}
+                  title={path}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onMouseEnter={() => setActive(index)}
+                  onClick={() => pick(hit)}
+                >
+                  <span className="calendar-location-hit-name"><Glyph /> {path.split('/').pop() || hit.label}</span>
+                  {folder && <span className="calendar-location-hit-context">{folder}</span>}
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </div>
+  )
 }
 
 
@@ -49,12 +205,6 @@ export function formatBytes(bytes: number): string {
   return `${value.toFixed(digits)} ${units[i]}`
 }
 
-const KIND_GLYPHS: Partial<Record<FileKind, (p: { className?: string }) => ReactElement>> = {
-  image: ImageGlyph,
-  audio: AudioGlyph,
-  video: VideoGlyph
-}
-
 export const AttachmentCard = ({
   relPath,
   onRemove
@@ -65,7 +215,7 @@ export const AttachmentCard = ({
   const [size, setSize] = React.useState<number | null>(null)
   const kind = classifyFilePath(relPath)
   const name = relPath.split('/').pop() ?? relPath
-  const Glyph = KIND_GLYPHS[kind] ?? FileGlyph
+  const Glyph = FILE_GLYPHS[kind] ?? FileGlyph
   const ext = fileExtension(relPath).replace('.', '').toUpperCase()
 
   React.useEffect(() => {

@@ -6,7 +6,7 @@ import { parseAppOpenUrl } from '@valley/plugin-sdk/paths'
 import { paletteCssValue } from '@valley/plugin-sdk/palette'
 import {
   AttachmentCard,
-  FilePathInput,
+  FileSearchField,
   LocationField,
   type EventLocation
 } from './fields'
@@ -324,7 +324,6 @@ function QuickAddForm({ state, groups, onClose, onAdded, fileEditor, mountedView
   const [urls, setUrls] = useEventField<string[]>(draftKey, 'urls', editing?.urls ?? editing?.event?.urls ?? editing?.sourced?.urls ?? [])
   const [attachments, setAttachments] = useEventField<string[]>(draftKey, 'attachments', editing?.attachments ?? editing?.event?.attachments ?? editing?.sourced?.attachments ?? [])
   const [addingAttachment, setAddingAttachment] = useEventField(draftKey, 'addingAttachment', false)
-  const [attachmentDraft, setAttachmentDraft] = useEventField(draftKey, 'attachmentDraft', '')
   const [addingUrl, setAddingUrl] = useEventField(draftKey, 'addingUrl', false)
   const [urlDraft, setUrlDraft] = useEventField(draftKey, 'urlDraft', '')
   // Fields only a contributed item carries.
@@ -342,13 +341,27 @@ function QuickAddForm({ state, groups, onClose, onAdded, fileEditor, mountedView
   const [recurrenceScope, setRecurrenceScope] = useEventField<'occurrence' | 'series'>(draftKey, 'recurrenceScope', 'occurrence')
   const fileBaseline = fileEditor?.baseline
 
-  const addUrl = (raw: string): void => {
-    const next = normalizeEventUrl(raw)
-    // An empty commit closes the field; a duplicate is a no-op rather than an
-    // error, matching the attachment picker.
-    if (next && !urls.includes(next)) setUrls([...urls, next])
+  // Enter adds the link and keeps the field open for the next one; leaving the
+  // field adds what was typed and closes it (24 Nov). A bare address gets
+  // https://; text that is no link stays in the field, marked, never dropped.
+  const [urlInvalid, setUrlInvalid] = React.useState(false)
+  const addUrl = (raw: string, keepOpen: boolean): void => {
+    const typed = raw.trim()
+    if (!typed) {
+      setUrlDraft('')
+      setUrlInvalid(false)
+      if (!keepOpen) setAddingUrl(false)
+      return
+    }
+    const next = normalizeEventUrl(typed) ?? (/^[a-z][a-z0-9+.-]*:/i.test(typed) ? undefined : normalizeEventUrl(`https://${typed}`))
+    if (!next) {
+      setUrlInvalid(true)
+      return
+    }
+    if (!urls.includes(next)) setUrls([...urls, next])
     setUrlDraft('')
-    setAddingUrl(false)
+    setUrlInvalid(false)
+    if (!keepOpen) setAddingUrl(false)
   }
 
   /** Both times off ⇒ all-day. Turning it on is the only way to clear a time
@@ -518,7 +531,7 @@ function QuickAddForm({ state, groups, onClose, onAdded, fileEditor, mountedView
         if (patch.details !== undefined) setDetails(patch.details)
         if (patch.recurrenceScope !== undefined) setRecurrenceScope(patch.recurrenceScope)
       },
-      'url-add': action => { if (action.type === 'url-add') { refuseForm(); if (!normalizeEventUrl(action.value)) throw Object.assign(new Error('The Calendar URL is invalid.'), { outcome: 'not-applied' }); addUrl(action.value) } },
+      'url-add': action => { if (action.type === 'url-add') { refuseForm(); if (!normalizeEventUrl(action.value)) throw Object.assign(new Error('The Calendar URL is invalid.'), { outcome: 'not-applied' }); addUrl(action.value, false) } },
       'url-remove': action => { if (action.type === 'url-remove') { refuseForm(); if (!urls.includes(action.value)) throw Object.assign(new Error('This exact Calendar URL is missing.'), { outcome: 'not-applied' }); setUrls(urls.filter(value => value !== action.value)) } },
       'attachment-add': action => { if (action.type === 'attachment-add') { refuseForm(); if (!action.value || action.value.startsWith('/') || action.value.split('/').some(part => part === '..')) throw Object.assign(new Error('Expected a realm-relative attachment path.'), { outcome: 'not-applied' }); if (!attachments.includes(action.value)) setAttachments([...attachments, action.value]) } },
       'attachment-remove': action => { if (action.type === 'attachment-remove') { refuseForm(); if (!attachments.includes(action.value)) throw Object.assign(new Error('This exact Calendar attachment is missing.'), { outcome: 'not-applied' }); setAttachments(attachments.filter(value => value !== action.value)) } },
@@ -645,10 +658,15 @@ function QuickAddForm({ state, groups, onClose, onAdded, fileEditor, mountedView
           <div hidden={!details}>
           <div className="calendar-quickadd-section">
             <Row glyph={<FileText />}>
-              <FilePathInput
-                value={filePath}
-                onChange={setFilePath}
-              />
+              {filePath ? (
+                <AttachmentCard relPath={filePath} onRemove={() => setFilePath('')} />
+              ) : (
+                <FileSearchField
+                  placeholder={uiText('auto.e7de9576dc00')}
+                  ariaLabel={uiText('auto.8410192cbb1f')}
+                  onPick={setFilePath}
+                />
+              )}
             </Row>
             <Row glyph={<Hash />}>
               <api.ui.TagInput value={tags} onChange={setTags} readOnly={!!editing?.readOnly} />
@@ -704,40 +722,63 @@ function QuickAddForm({ state, groups, onClose, onAdded, fileEditor, mountedView
               </div>
             ))}
             {addingAttachment ? (
-              <FilePathInput
-                value={attachmentDraft}
+              <FileSearchField
+                autoFocus
+                exclude={attachments}
                 placeholder={uiText('calendar.attachmentPlaceholder')}
                 ariaLabel={uiText('calendar.attachmentPath')}
-                onChange={(v) => {
-                  setAttachmentDraft(v)
-                  if (v) {
-                    if (!attachments.includes(v)) setAttachments([...attachments, v])
-                    setAttachmentDraft('')
-                    setAddingAttachment(false)
-                  }
-                }}
+                onPick={(path) => { if (!attachments.includes(path)) setAttachments([...attachments, path]) }}
+                onCancel={() => setAddingAttachment(false)}
               />
             ) : null}
             {addingUrl ? (
-              <input
-                className="calendar-quickadd-input"
-                value={urlDraft}
-                autoFocus
-                placeholder={uiText('calendar.urlPlaceholder')}
-                aria-label={uiText('calendar.url')}
-                onChange={(e) => setUrlDraft(e.target.value)}
-                onBlur={(e) => addUrl(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault()
-                    addUrl(e.currentTarget.value)
-                  }
-                  if (e.key === 'Escape') {
-                    setUrlDraft('')
-                    setAddingUrl(false)
-                  }
-                }}
-              />
+              <div className="calendar-location-row">
+                <input
+                  className="calendar-location-input"
+                  value={urlDraft}
+                  autoFocus
+                  placeholder={uiText('calendar.urlPlaceholder')}
+                  aria-label={uiText('calendar.url')}
+                  aria-invalid={urlInvalid || undefined}
+                  onChange={(e) => { setUrlDraft(e.target.value); setUrlInvalid(false) }}
+                  onBlur={(e) => addUrl(e.target.value, false)}
+                  onKeyDown={(e) => {
+                    if (e.nativeEvent.isComposing) return
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      e.stopPropagation()
+                      addUrl(e.currentTarget.value, true)
+                    } else if (e.key === 'Escape') {
+                      e.preventDefault()
+                      e.stopPropagation()
+                      setUrlDraft('')
+                      setUrlInvalid(false)
+                      setAddingUrl(false)
+                    }
+                  }}
+                />
+                <button
+                  className="calendar-field-btn"
+                  type="button"
+                  title={uiText('calendar.addUrl')}
+                  aria-label={uiText('calendar.addUrl')}
+                  disabled={!urlDraft.trim()}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => addUrl(urlDraft, true)}
+                >
+                  <Plus />
+                </button>
+                <button
+                  className="calendar-field-btn"
+                  type="button"
+                  title={uiText('calendar.editor.close')}
+                  aria-label={uiText('calendar.editor.close')}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => { setUrlDraft(''); setUrlInvalid(false); setAddingUrl(false) }}
+                >
+                  <X />
+                </button>
+              </div>
             ) : null}
             <div className="calendar-quickadd-adders">
               {!addingAttachment && (

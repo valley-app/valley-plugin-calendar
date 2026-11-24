@@ -480,5 +480,8 @@
   "calendar.quickadd.noSubgroups": "No subgroups",
   "calendar.location.searching": "Searching places…",
   "calendar.location.noResults": "No places found",
-  "calendar.location.failed": "Could not search places"
+  "calendar.location.failed": "Could not search places",
+  "calendar.file.searching": "Searching files…",
+  "calendar.file.noResults": "No files found",
+  "calendar.file.failed": "Could not search files"
 }
