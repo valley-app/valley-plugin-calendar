@@ -353,7 +353,7 @@ function QuickAddForm({ state, groups, onClose, onAdded, fileEditor, mountedView
       if (!keepOpen) setAddingUrl(false)
       return
     }
-    const next = normalizeEventUrl(typed) ?? (/^[a-z][a-z0-9+.-]*:/i.test(typed) ? undefined : normalizeEventUrl(`https://${typed}`))
+    const next = normalizeEventUrl(typed) ?? (/^(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:[/?#]\S*)?$/i.test(typed) ? normalizeEventUrl(`https://${typed}`) : undefined)
     if (!next) {
       setUrlInvalid(true)
       return

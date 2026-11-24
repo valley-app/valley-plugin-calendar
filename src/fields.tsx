@@ -42,11 +42,13 @@ export function FileSearchField({
   const [open, setOpen] = React.useState(false)
   const timer = React.useRef<number | null>(null)
   const token = React.useRef(0)
+  const listRef = React.useRef<HTMLUListElement>(null)
   React.useEffect(() => { if (autoFocus) inputRef.current?.focus() }, [autoFocus])
   React.useEffect(() => () => { if (timer.current !== null) window.clearTimeout(timer.current) }, [])
 
   const pathOf = (hit: ResourceSearchResult): string => (hit.value || hit.id).trim()
   const shown = hits.filter((hit) => !exclude.includes(pathOf(hit)))
+  React.useEffect(() => { if (open) listRef.current?.scrollIntoView?.({ block: 'nearest' }) }, [open, shown.length, status])
 
   const search = (raw: string): void => {
     if (timer.current !== null) window.clearTimeout(timer.current)
@@ -148,7 +150,7 @@ export function FileSearchField({
         )}
       </div>
       {open && (
-        <ul className="calendar-location-hits" role="listbox" aria-label={ariaLabel}>
+        <ul ref={listRef} className="calendar-location-hits" role="listbox" aria-label={ariaLabel}>
           {status === 'searching' && shown.length === 0 && (
             <li className="calendar-location-status" role="status">{uiText('calendar.file.searching')}</li>
           )}
