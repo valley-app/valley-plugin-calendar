@@ -822,7 +822,7 @@ override isMultiValue`);let n=t.length,r=0;if(this.removeAllValues(),n>0&&typeof
 }
 .calendar-quickadd-row {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-2);
   min-width: 0;
 }
@@ -832,6 +832,7 @@ override isMultiValue`);let n=t.length,r=0;if(this.removeAllValues(),n>0&&typeof
   justify-content: center;
   flex: none;
   width: 16px;
+  min-height: var(--control-min-height, 28px);
   color: var(--text-tertiary);
 }
 .calendar-quickadd-row-glyph svg { width: 14px; height: 14px; }
