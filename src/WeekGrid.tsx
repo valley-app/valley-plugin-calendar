@@ -212,6 +212,8 @@ export function WeekGrid({
   const beginDrag = (e: React.PointerEvent, item: CalItem, mode: 'move' | 'resize' | 'resize-start'): void => {
     e.preventDefault()
     e.stopPropagation()
+    // Only the primary button drags; a right-click opens the item's menu.
+    if (e.button !== 0) return
     // Remote events and note-scraped dates can't be written back — don't let
     // them drag at all rather than snapping back after persistItemMove refuses.
     if (item.readOnly) return
@@ -324,7 +326,8 @@ export function WeekGrid({
   }
 
   const onColumnPointerDown = (e: React.PointerEvent, dayIndex: number): void => {
-    if (dragRef.current) return
+    // A right-click on an empty slot opens its menu without starting a new entry (28 Nov).
+    if (dragRef.current || e.button !== 0) return
     e.preventDefault()
     const rect = e.currentTarget.getBoundingClientRect()
     const offsetY = e.clientY - rect.top

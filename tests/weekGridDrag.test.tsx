@@ -111,6 +111,19 @@ describe('week grid move and resize (28 Nov)', () => {
     expect(grid.onCommit).toHaveBeenLastCalledWith(allDay, '2026-06-10', '', '')
   })
 
+  it('starts nothing on a right-click', () => {
+    const grid = mount([single])
+    const block = grid.block('e1', '2026-06-09')
+    fireEvent.pointerDown(block, { clientX: 300, clientY: 300, pointerId: 1, button: 2 })
+    fireEvent.pointerMove(block, { clientX: 300 + COL, clientY: 300, pointerId: 1 })
+    fireEvent.pointerUp(block, { clientX: 300 + COL, clientY: 300, pointerId: 1, button: 2 })
+    const column = grid.container.querySelector('.calendar-weekgrid-col')!
+    fireEvent.pointerDown(column, { clientX: 60, clientY: 300, pointerId: 2, button: 2 })
+    expect(grid.container.querySelector('.calendar-weekgrid-block--create')).toBeNull()
+    fireEvent.pointerUp(column, { clientX: 60, clientY: 300, pointerId: 2, button: 2 })
+    expect(grid.onCommit).not.toHaveBeenCalled()
+  })
+
   it('leaves read-only entries where they are', () => {
     const grid = mount([fixed, { ...allDay, readOnly: true }])
     const block = grid.block('r1', '2026-06-11')
