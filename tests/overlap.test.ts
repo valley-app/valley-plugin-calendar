@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { layoutOverlaps } from '../src/overlap'
+import { dayMinutes, layoutOverlaps } from '../src/overlap'
 import type { CalItem } from '../src/items'
 
 function item(id: string, startTime: string, endTime?: string): CalItem {
@@ -101,5 +101,26 @@ describe('layoutOverlaps', () => {
     const reverse = layoutOverlaps([item('b', '10:00', '12:00'), item('a', '09:00', '11:00')])
     expect(forward.get('a')).toEqual(reverse.get('a'))
     expect(forward.get('b')).toEqual(reverse.get('b'))
+  })
+})
+
+describe('a timed entry over several days', () => {
+  const day = (date: string): CalItem => ({ kind: 'sourced', id: 'span', title: 'Conference', date, endDate: '2026-08-12', spanStart: '2026-08-10', startTime: '14:00', endTime: '11:00' } as CalItem)
+
+  it('is one block: start time to midnight, whole days between, midnight to end time', () => {
+    expect(dayMinutes(day('2026-08-10'))).toEqual({ start: 14 * 60, end: 24 * 60 })
+    expect(dayMinutes(day('2026-08-11'))).toEqual({ start: 0, end: 24 * 60 })
+    expect(dayMinutes(day('2026-08-12'))).toEqual({ start: 0, end: 11 * 60 })
+  })
+
+  it('takes a lane beside a one-day entry on the days it covers', () => {
+    const layout = layoutOverlaps([day('2026-08-11'), item('meeting', '09:00', '10:00')])
+    expect(layout.get('span')?.width).toBeLessThan(1)
+    expect(layout.get('meeting')?.width).toBeLessThan(1)
+  })
+
+  it('keeps one-day entries as they were', () => {
+    expect(dayMinutes(item('a', '09:00', '10:30'))).toEqual({ start: 9 * 60, end: 10 * 60 + 30 })
+    expect(dayMinutes(item('b', '09:00'))).toEqual({ start: 9 * 60, end: 10 * 60 })
   })
 })

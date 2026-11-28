@@ -42,6 +42,9 @@ export interface CalItem {
    * record, not the day it is drawn on.
    */
   occurrenceKey?: string
+  /** First day of the span a materialized day belongs to; set only on the days
+   *  of a multi-day entry, so the week grid can draw one continuous block. */
+  spanStart?: string
   startTime?: string
   endTime?: string
   timeZone?: string

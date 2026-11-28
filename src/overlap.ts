@@ -43,13 +43,35 @@ interface Span {
   order: number
 }
 
+const DAY_MIN = 24 * 60
+
+/** Is this one day of a timed entry that runs over several days? */
+export function isTimedSpanDay(item: CalItem): boolean {
+  return !!item.startTime && !!item.spanStart && !!item.endDate && item.endDate > item.spanStart
+}
+
+/**
+ * The minutes one day of a timed entry covers in the week grid. An entry that
+ * runs over several days is one block: from its start time to midnight on its
+ * first day, the whole of every day between, and from midnight to its end time
+ * on its last day (the whole last day when it has no end time).
+ */
+export function dayMinutes(item: CalItem): { start: number; end: number } | null {
+  if (!item.startTime) return null
+  const start = timeToMinutes(item.startTime)
+  if (!isTimedSpanDay(item)) return { start, end: item.endTime ? timeToMinutes(item.endTime) : start + DEFAULT_SPAN_MIN }
+  return {
+    start: item.date === item.spanStart ? start : 0,
+    end: item.date === item.endDate && item.endTime ? timeToMinutes(item.endTime) : DAY_MIN
+  }
+}
+
 function toSpans(items: readonly CalItem[]): Span[] {
   const spans: Span[] = []
   items.forEach((item, order) => {
-    if (!item.startTime) return
-    const start = timeToMinutes(item.startTime)
-    const end = item.endTime ? timeToMinutes(item.endTime) : start + DEFAULT_SPAN_MIN
-    spans.push({ id: item.id, start, end: Math.max(end, start + MIN_SPAN_MIN), order })
+    const range = dayMinutes(item)
+    if (!range) return
+    spans.push({ id: item.id, start: range.start, end: Math.max(range.end, range.start + MIN_SPAN_MIN), order })
   })
   // Earliest first, then longest first: the block that spans the others takes
   // lane 0, which is what keeps the containing event on the left.

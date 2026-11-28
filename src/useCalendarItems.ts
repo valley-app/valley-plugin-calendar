@@ -62,7 +62,8 @@ function expandSpan(item: CalItem, startDate: string, endDate: string): CalItem[
   return daysInRange(item.date < startDate ? startDate : item.date, item.endDate > endDate ? endDate : item.endDate).map((day) => ({
     ...item,
     date: day,
-    occurrenceKey: `${item.id}@${day}`
+    occurrenceKey: `${item.id}@${day}`,
+    ...(item.endDate && item.endDate > item.date ? { spanStart: item.date } : {})
   }))
 }
 

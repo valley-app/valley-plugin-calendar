@@ -57,7 +57,7 @@ export function DayChips({
         >
           <CalendarCompletion item={it} />
           {!(it.kind === 'sourced' && typeof it.completed === 'boolean') && (it.sourceOwner ? <SourcedGlyph owner={it.sourceOwner} icon={it.icon} /> : it.icon && <NoteDateGlyph id={it.icon} className="calendar-chip-glyph" />)}
-          {it.startTime && <span className="calendar-chip-time">{it.startTime}</span>}
+          {it.startTime && (!it.spanStart || it.date === it.spanStart) && <span className="calendar-chip-time">{it.startTime}</span>}
           <span className="calendar-chip-title">{it.title}</span>
           <ItemBadges badges={it.badges} />
         </div>

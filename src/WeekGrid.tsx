@@ -8,7 +8,7 @@ import { paletteCssValue } from '@valley/plugin-sdk/palette'
 import { isoDay, localizedWeekday, minutesToTime, sameDay, timeToMinutes } from './dateMath'
 
 import { calendarItemKey, itemTooltip, type CalItem } from './items'
-import { layoutOverlaps, type BlockLayout } from './overlap'
+import { dayMinutes, isTimedSpanDay, layoutOverlaps, type BlockLayout } from './overlap'
 import { ItemBadges, NoteDateGlyph } from './icons'
 import type { } from './QuickAdd'
 import { uiText } from './localization'
@@ -37,11 +37,12 @@ export function gridHourWindow(
   let startHour = Math.max(0, Math.min(dayStartHour, END_HOUR - 1))
   let endHour = Math.min(END_HOUR, Math.max(dayEndHour, startHour + 1))
   for (const item of items) {
-    if (!item.startTime) continue
-    const startMin = timeToMinutes(item.startTime)
+    const range = dayMinutes(item)
+    if (!range) continue
+    const startMin = range.start
     // An item with no end still occupies its starting hour; `endTime` may also
     // land exactly on the hour, which needs no extra row.
-    const endMin = item.endTime ? timeToMinutes(item.endTime) : startMin
+    const endMin = item.endTime || isTimedSpanDay(item) ? range.end : startMin
     startHour = Math.min(startHour, Math.max(0, Math.floor(startMin / 60)))
     endHour = Math.max(endHour, Math.min(END_HOUR, Math.ceil(endMin / 60)))
   }
@@ -50,6 +51,8 @@ export function gridHourWindow(
 
 export interface DragState {
   id: string  // '__create__' for in-progress creation drags
+  /** The day of the grabbed block: the days of one span share their id. */
+  day?: string
   mode: 'move' | 'resize' | 'create'
   startX: number
   startY: number
@@ -169,6 +172,9 @@ export function WeekGrid({
   }, [selectedTime, startBound])
 
   const timed = items.filter((it) => it.startTime)
+  /** The block a drag holds: of a span, the day that was grabbed. */
+  const grabbedItem = (d: DragState): CalItem | undefined =>
+    timed.find((it) => it.id === d.id && (d.day === undefined || it.date === d.day)) ?? timed.find((it) => it.id === d.id)
   // The all-day strip always tracks the hour grid below it — in compact mode that
   // is the single selected day, one full-width chip per item. Spreading the whole
   // week over seven sidebar columns clipped every chip to three letters; the day
@@ -205,13 +211,18 @@ export function WeekGrid({
     // Remote events and note-scraped dates can't be written back — don't let
     // them drag at all rather than snapping back after persistItemMove refuses.
     if (item.readOnly) return
+    // A block over several days moves by whole days; its times are edited in
+    // its editor, since one day's piece of it has no end of its own to drag.
+    if (mode === 'resize' && isTimedSpanDay(item)) return
     const dateIndex = dayKeys.indexOf(item.date)
     if (dateIndex === -1) return
     movedRef.current = false
-    const startMin = item.startTime ? timeToMinutes(item.startTime) : startBound
-    const endMin = item.endTime ? timeToMinutes(item.endTime) : startMin + 60
+    const range = dayMinutes(item)
+    const startMin = range ? range.start : startBound
+    const endMin = range ? range.end : startMin + 60
     setDrag({
       id: item.id,
+      day: item.date,
       mode,
       startX: e.clientX,
       startY: e.clientY,
@@ -242,7 +253,8 @@ export function WeekGrid({
       const dayDelta = colWidth ? Math.round(dx / colWidth) : 0
       const duration = d.origEndMin - d.origStartMin
       const dateIndex = Math.max(0, Math.min(dayCount - 1, d.origDateIndex + dayDelta))
-      const startMin = Math.max(startBound, Math.min(endBound - duration, d.origStartMin + minutesDelta))
+      const span = isTimedSpanDay(grabbedItem(d) ?? ({} as CalItem))
+      const startMin = span ? d.origStartMin : Math.max(startBound, Math.min(endBound - duration, d.origStartMin + minutesDelta))
       setDrag({ ...d, dateIndex, startMin, endMin: startMin + duration })
     } else {
       const endMin = Math.max(d.origStartMin + SNAP_MIN, Math.min(endBound, d.origEndMin + minutesDelta))
@@ -261,12 +273,13 @@ export function WeekGrid({
       return
     }
 
-    const item = timed.find((it) => it.id === d.id)
+    const item = grabbedItem(d)
     if (!item) return
     const moved =
       d.dateIndex !== d.origDateIndex || d.startMin !== d.origStartMin || d.endMin !== d.origEndMin
     if (moved) {
-      onCommit(item, dayKeys[d.dateIndex], minutesToTime(d.startMin), minutesToTime(d.endMin))
+      if (isTimedSpanDay(item)) onCommit(item, dayKeys[d.dateIndex], item.startTime!, item.endTime ?? '')
+      else onCommit(item, dayKeys[d.dateIndex], minutesToTime(d.startMin), minutesToTime(d.endMin))
     }
   }
 
@@ -424,15 +437,15 @@ export function WeekGrid({
               {here.map((it) => {
                 const revealed = isRevealTarget(it, revealTarget)
                 const selected = calendarItemKey(it) === selectedItemKey
-                const dragging = drag?.id === it.id
-                const startMin = dragging ? drag!.startMin : timeToMinutes(it.startTime!)
-                const endMin = dragging
-                  ? drag!.endMin
-                  : it.endTime ? timeToMinutes(it.endTime) : startMin + 60
+                const dragging = drag?.id === it.id && (drag.day === undefined || drag.day === it.date)
+                const range = dayMinutes(it)!
+                const spanDay = isTimedSpanDay(it)
+                const startMin = dragging ? drag!.startMin : range.start
+                const endMin = dragging ? drag!.endMin : range.end
                 const top = (startMin - startBound) / 60 * HOUR_PX
                 const height = Math.max(18, (endMin - startMin) / 60 * HOUR_PX)
-                const isMovingHere = drag?.mode === 'move' && drag.id === it.id && drag.dateIndex === dayIndex
-                const isElsewhere = drag?.mode === 'move' && drag.id === it.id && drag.dateIndex !== dayIndex
+                const isMovingHere = drag?.mode === 'move' && dragging && drag.dateIndex === dayIndex
+                const isElsewhere = drag?.mode === 'move' && dragging && drag.dateIndex !== dayIndex
                 // Overlapping blocks share the column — except the one being
                 // dragged, which takes it all back: you cannot read what you are
                 // moving through a neighbour lapping over it.
@@ -445,8 +458,8 @@ export function WeekGrid({
                     data-calendar-source-id={it.sourceId}
                     data-calendar-item-id={it.id}
                     style={{
-                      top: isElsewhere ? (it.startTime ? (timeToMinutes(it.startTime) - startBound) / 60 * HOUR_PX : 0) : top,
-                      height: isElsewhere ? Math.max(18, ((it.endTime ? timeToMinutes(it.endTime) : (it.startTime ? timeToMinutes(it.startTime) : 0) + 60) - (it.startTime ? timeToMinutes(it.startTime) : 0)) / 60 * HOUR_PX) : height,
+                      top: isElsewhere ? (range.start - startBound) / 60 * HOUR_PX : top,
+                      height: isElsewhere ? Math.max(18, (range.end - range.start) / 60 * HOUR_PX) : height,
                       ['--chip-color' as string]: paletteCssValue(colorFor(it)),
                       ...(it.borderColor ? { ['--chip-border' as string]: paletteCssValue(it.borderColor) } : {}),
                       zIndex: (dragging && drag.mode !== 'move') || isMovingHere ? 9 : selected ? 7 : lane?.z,
@@ -461,16 +474,17 @@ export function WeekGrid({
                     onClick={(e) => { e.stopPropagation(); if (!movedRef.current) onSelectItem(it) }}
                     onDoubleClick={(e) => { e.stopPropagation(); if (!movedRef.current) onEditItem(it) }}
                     onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); onItemAction?.(it, e) }}
-                    title={`${itemTooltip(it)} · ${minutesToTime(startMin)}–${minutesToTime(endMin)}`}
+                    title={spanDay ? `${itemTooltip(it)} · ${it.spanStart} ${it.startTime} → ${it.endDate}${it.endTime ? ` ${it.endTime}` : ''}` : `${itemTooltip(it)} · ${minutesToTime(startMin)}–${minutesToTime(endMin)}`}
                   >
-                    <span className="calendar-weekgrid-block-time">{minutesToTime(startMin)}{it.timeZone && it.timeZone !== 'floating' ? ` ${it.timeZone}` : ''}</span>
+                    {/* A span names its start on its first day and its end on its last; the days between are just the block. */}
+                    <span className="calendar-weekgrid-block-time">{spanDay ? (it.date === it.spanStart ? it.startTime : it.date === it.endDate && it.endTime ? `→ ${it.endTime}` : '') : minutesToTime(startMin)}{it.timeZone && it.timeZone !== 'floating' ? ` ${it.timeZone}` : ''}</span>
                     <span className="calendar-weekgrid-block-title">
                       <CalendarCompletion item={it} />
           {!(it.kind === 'sourced' && typeof it.completed === 'boolean') && (it.sourceOwner ? <SourcedGlyph owner={it.sourceOwner} icon={it.icon} /> : it.icon && <NoteDateGlyph id={it.icon} className="calendar-chip-glyph" />)}
                       <span className="calendar-weekgrid-block-name">{it.title}</span>
                       <ItemBadges badges={it.badges} />
                     </span>
-                    {!it.readOnly && (
+                    {!it.readOnly && !spanDay && (
                       <div
                         className="calendar-weekgrid-resize"
                         onPointerDown={(e) => beginDrag(e, it, 'resize')}
@@ -495,7 +509,7 @@ export function WeekGrid({
               {/* Ghost block showing move destination in a different day */}
               {drag?.mode === 'move' && drag.dateIndex === dayIndex && drag.id !== '__create__' && (
                 (() => {
-                  const movingItem = timed.find((it) => it.id === drag.id)
+                  const movingItem = grabbedItem(drag)
                   if (!movingItem || dayKeys.indexOf(movingItem.date) === dayIndex) return null
                   const top2 = (drag.startMin - startBound) / 60 * HOUR_PX
                   const duration = drag.endMin - drag.startMin
