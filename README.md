@@ -65,7 +65,11 @@ Plugins register `CALENDAR_ITEM_SOURCE_V2` from the injected SDK. Calendar owns 
 
 Clicking an agenda row opens Calendar and reveals its date/time and item. The context menu orders Edit, Open in Calendar, and Open in the source plugin before auxiliary actions. Implement `open(itemId)` for source navigation and contribute action `edit` with `runAction(itemId, 'edit')` for the owning editor. Calendar supplies Open in the source plugin from its localized integration name; `open-owner` is reserved for that action. Completion changes use `update(itemId, { completed })` without navigation. Publish the source revision after mutations.
 
-Context menus contain actions with leading icons, including submenu entries. Calendar uses the source plugin icon when an action omits its icon or names an unsupported icon, with a visible Calendar fallback while the plugin icon is unavailable. Metadata such as age never becomes a disabled menu row.
+Context menus contain actions with leading icons, including submenu entries. Calendar uses the source plugin icon when an action omits its icon or names an unsupported icon, with a visible Calendar fallback while the plugin icon is unavailable. Metadata such as age never becomes a disabled menu row. An action's icon may also be an SVG data URI, drawn in the text colour: To-Do leads Open in <plugin> on another plugin's item with that plugin's glyph. Calendar offers Delete on a contributed item only when its source has `remove` and its own menu contains Edit.
+
+## Moving and resizing in the week grid
+
+Every entry that is not `readOnly` moves and resizes in the week grid: Calendar's own events, calendar-file entries and contributed items (To-Do tasks, and other plugins' items To-Do forwards when their provider can write their time). Remote calendars and note dates stay fixed. A timed block has a top edge (its start time) and a bottom edge (its end time); a block dragged by its body keeps its length. A timed entry over several days is one block: its first day's top edge changes the start time, its last day's bottom edge the end time, the days between have no edge, and a drag by any day shifts both ends by whole days. All-day chips drag sideways to another day. A move or resize is sent as one update (date, end date, start and end time); a provider that refuses it leaves the entry where it was.
 
 ## Note-date sources
 

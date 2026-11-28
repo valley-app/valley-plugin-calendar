@@ -113,6 +113,7 @@ export const weekGridStyles = `/* ── Week time-grid ────────
 .calendar-weekgrid-alldaycol { display: flex; flex-direction: column; gap: 2px; padding: 2px; }
 /* Chips keep their own height too — a squeezed column must scroll, not squash. */
 .calendar-weekgrid-alldaycol .calendar-chip { flex: 0 0 auto; }
+.calendar-weekgrid-alldaycol .calendar-chip.dragging { cursor: grabbing; opacity: 0.85; box-shadow: var(--shadow-md, 0 6px 16px rgba(0,0,0,0.2)); }
 
 .calendar-weekgrid-body { position: relative; overflow-y: auto; flex: 1 1 auto; min-height: 0; }
 .calendar-weekgrid-hours { display: flex; flex-direction: column; }
@@ -190,6 +191,7 @@ export const weekGridStyles = `/* ── Week time-grid ────────
   height: 6px;
   cursor: ns-resize;
 }
+.calendar-weekgrid-resize--start { top: 0; bottom: auto; }
 
 /* ── Current-time indicator (Apple Calendar "now line") ─────────────────── */
 .calendar-weekgrid-now {

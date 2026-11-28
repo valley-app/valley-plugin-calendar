@@ -53,7 +53,8 @@ export interface DragState {
   id: string  // '__create__' for in-progress creation drags
   /** The day of the grabbed block: the days of one span share their id. */
   day?: string
-  mode: 'move' | 'resize' | 'create'
+  /** `resize` drags the bottom edge (the end), `resize-start` the top edge (the start). */
+  mode: 'move' | 'resize' | 'resize-start' | 'create'
   startX: number
   startY: number
   origDateIndex: number
@@ -96,6 +97,7 @@ export function WeekGrid({
   selectedItemKey: string | null
   onSelectItem: (item: CalItem) => void
   onEditItem: (item: CalItem) => void
+  /** A moved or resized entry: the grabbed day's new date and its new times (empty: none). */
   onCommit: (item: CalItem, date: string, start: string, end: string) => void
   onCreate: (date: string, startTime: string, endTime: string) => void
   draft?: { date: string; startTime?: string; endTime?: string } | null
@@ -119,6 +121,8 @@ export function WeekGrid({
   const dragRef = React.useRef<DragState | null>(null)
   dragRef.current = drag
   const movedRef = React.useRef(false)
+  /** An all-day chip being dragged to another day (28 Nov): by whole days only. */
+  const [chipDrag, setChipDrag] = React.useState<{ key: string; startX: number; origIndex: number; dateIndex: number } | null>(null)
 
   // Live "now" indicator: one timer to the next minute, armed only while this surface's document is visible.
   const [now, setNow] = React.useState(() => new Date())
@@ -205,15 +209,16 @@ export function WeekGrid({
   const showNow = todayIndex >= 0 && nowMin >= startBound && nowMin <= endBound
   const nowTop = ((nowMin - startBound) / 60) * HOUR_PX
 
-  const beginDrag = (e: React.PointerEvent, item: CalItem, mode: 'move' | 'resize'): void => {
+  const beginDrag = (e: React.PointerEvent, item: CalItem, mode: 'move' | 'resize' | 'resize-start'): void => {
     e.preventDefault()
     e.stopPropagation()
     // Remote events and note-scraped dates can't be written back — don't let
     // them drag at all rather than snapping back after persistItemMove refuses.
     if (item.readOnly) return
-    // A block over several days moves by whole days; its times are edited in
-    // its editor, since one day's piece of it has no end of its own to drag.
-    if (mode === 'resize' && isTimedSpanDay(item)) return
+    // A block over several days moves by whole days. Its first day's top edge
+    // is its start time and its last day's bottom edge its end time (28 Nov);
+    // the days between have no edge of their own.
+    if (isTimedSpanDay(item) && (mode === 'resize' && item.date !== item.endDate || mode === 'resize-start' && item.date !== item.spanStart)) return
     const dateIndex = dayKeys.indexOf(item.date)
     if (dateIndex === -1) return
     movedRef.current = false
@@ -256,6 +261,9 @@ export function WeekGrid({
       const span = isTimedSpanDay(grabbedItem(d) ?? ({} as CalItem))
       const startMin = span ? d.origStartMin : Math.max(startBound, Math.min(endBound - duration, d.origStartMin + minutesDelta))
       setDrag({ ...d, dateIndex, startMin, endMin: startMin + duration })
+    } else if (d.mode === 'resize-start') {
+      const startMin = Math.max(startBound, Math.min(d.origEndMin - SNAP_MIN, d.origStartMin + minutesDelta))
+      setDrag({ ...d, startMin })
     } else {
       const endMin = Math.max(d.origStartMin + SNAP_MIN, Math.min(endBound, d.origEndMin + minutesDelta))
       setDrag({ ...d, endMin })
@@ -277,10 +285,36 @@ export function WeekGrid({
     if (!item) return
     const moved =
       d.dateIndex !== d.origDateIndex || d.startMin !== d.origStartMin || d.endMin !== d.origEndMin
-    if (moved) {
-      if (isTimedSpanDay(item)) onCommit(item, dayKeys[d.dateIndex], item.startTime!, item.endTime ?? '')
-      else onCommit(item, dayKeys[d.dateIndex], minutesToTime(d.startMin), minutesToTime(d.endMin))
-    }
+    if (!moved) return
+    // A span keeps its days when an edge is dragged and keeps its length when it
+    // moves: only the edge's own time changes, or both ends shift by whole days.
+    if (isTimedSpanDay(item)) {
+      if (d.mode === 'resize') onCommit(item, item.date, item.startTime!, minutesToTime(d.endMin))
+      else if (d.mode === 'resize-start') onCommit(item, item.date, minutesToTime(d.startMin), item.endTime ?? '')
+      else onCommit(item, dayKeys[d.dateIndex], item.startTime!, item.endTime ?? '')
+    } else onCommit(item, dayKeys[d.dateIndex], minutesToTime(d.startMin), minutesToTime(d.endMin))
+  }
+
+  const beginChipDrag = (e: React.PointerEvent, item: CalItem): void => {
+    if (e.button !== 0 || item.readOnly || (e.target as Element).closest?.('input, button')) return
+    const origIndex = dayKeys.indexOf(item.date)
+    if (origIndex === -1 || dayCount < 2) return
+    e.stopPropagation()
+    movedRef.current = false
+    setChipDrag({ key: calendarItemKey(item), startX: e.clientX, origIndex, dateIndex: origIndex })
+    ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
+  }
+  const moveChipDrag = (e: React.PointerEvent): void => {
+    if (!chipDrag) return
+    const dx = e.clientX - chipDrag.startX
+    if (Math.abs(dx) > 3) movedRef.current = true
+    const dateIndex = Math.max(0, Math.min(dayCount - 1, chipDrag.origIndex + (colWidth ? Math.round(dx / colWidth) : 0)))
+    if (dateIndex !== chipDrag.dateIndex) setChipDrag({ ...chipDrag, dateIndex })
+  }
+  const endChipDrag = (item: CalItem): void => {
+    if (!chipDrag) return
+    setChipDrag(null)
+    if (chipDrag.dateIndex !== chipDrag.origIndex) onCommit(item, dayKeys[chipDrag.dateIndex], '', '')
   }
 
   const onColumnPointerDown = (e: React.PointerEvent, dayIndex: number): void => {
@@ -367,21 +401,27 @@ export function WeekGrid({
                 {here.map((it) => {
                   const revealed = isRevealTarget(it, revealTarget)
                   const selected = calendarItemKey(it) === selectedItemKey
+                  const shift = chipDrag?.key === calendarItemKey(it) ? chipDrag.dateIndex - chipDrag.origIndex : 0
                   return (
                   <div role="button" tabIndex={0}
+                    onPointerDown={(e) => beginChipDrag(e, it)}
+                    onPointerMove={moveChipDrag}
+                    onPointerUp={() => endChipDrag(it)}
+                    onPointerCancel={() => setChipDrag(null)}
                     onKeyDown={event => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); onSelectItem(it) } }}
                     key={`${it.occurrenceKey ?? it.id}:${revealed ? revealTarget?.nonce : 0}`}
-                    className={`calendar-chip${it.borderColor ? ' outlined' : ''}${selected ? ' selected' : ''}${revealed ? ' calendar-reveal-target' : ''}`}
+                    className={`calendar-chip${it.borderColor ? ' outlined' : ''}${selected ? ' selected' : ''}${revealed ? ' calendar-reveal-target' : ''}${shift ? ' dragging' : ''}`}
                     aria-pressed={selected}
                     data-calendar-source-id={it.sourceId}
                     data-calendar-item-id={it.id}
                     style={{
                       ['--chip-color' as string]: paletteCssValue(colorFor(it)),
-                      ...(it.borderColor ? { ['--chip-border' as string]: paletteCssValue(it.borderColor) } : {})
+                      ...(it.borderColor ? { ['--chip-border' as string]: paletteCssValue(it.borderColor) } : {}),
+                      ...(shift ? { transform: `translateX(${shift * colWidth}px)`, position: 'relative', zIndex: 9 } : {})
                     }}
                     title={itemTooltip(it)}
-                    onClick={(e) => { e.stopPropagation(); onSelectItem(it) }}
-                    onDoubleClick={(e) => { e.stopPropagation(); onEditItem(it) }}
+                    onClick={(e) => { e.stopPropagation(); if (!movedRef.current) onSelectItem(it) }}
+                    onDoubleClick={(e) => { e.stopPropagation(); if (!movedRef.current) onEditItem(it) }}
                     onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); onItemAction?.(it, e) }}
                   >
                     <CalendarCompletion item={it} />
@@ -484,7 +524,13 @@ export function WeekGrid({
                       <span className="calendar-weekgrid-block-name">{it.title}</span>
                       <ItemBadges badges={it.badges} />
                     </span>
-                    {!it.readOnly && !spanDay && (
+                    {!it.readOnly && (!spanDay || it.date === it.spanStart) && (
+                      <div
+                        className="calendar-weekgrid-resize calendar-weekgrid-resize--start"
+                        onPointerDown={(e) => beginDrag(e, it, 'resize-start')}
+                      />
+                    )}
+                    {!it.readOnly && (!spanDay || it.date === it.endDate) && (
                       <div
                         className="calendar-weekgrid-resize"
                         onPointerDown={(e) => beginDrag(e, it, 'resize')}

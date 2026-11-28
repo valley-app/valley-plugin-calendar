@@ -29,6 +29,7 @@ import {
   calendarItemMenuItems,
   openItemInCalendarMain,
   persistItemMove,
+  canDeleteItem,
   revealItemInCalendarAgenda,
   type CalItem
 } from './items'
@@ -331,7 +332,7 @@ export function Calendar({
     const point = { x: e.clientX, y: e.clientY }
     const leading = await calendarItemMenuItems(item, () => editItem(item))
     if (request !== menuRequestRef.current) return
-    const ours: UiMenuItem[] = item.readOnly ? [] : [
+    const ours: UiMenuItem[] = !canDeleteItem(item, leading) ? [] : [
       {
         label: uiText('auto.f6fdbe48dc54'),
         icon: <Trash />,
@@ -679,7 +680,7 @@ export function Calendar({
               selectedItemKey={selectedItemKey}
               onSelectItem={selectItem}
               onEditItem={editItem}
-              onCommit={(item, date, start, end) => void persistItemMove(item, date, start, end)}
+              onCommit={(item, date, start, end) => void persistItemMove(item, date, start || undefined, end || undefined)}
               onCreate={(date, startTime, endTime) => setQuickAdd({ date, startTime, endTime })}
               draft={quickAdd?.editItem ? null : quickAdd}
               onContextMenu={handleGridContextMenu}

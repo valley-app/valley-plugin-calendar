@@ -406,7 +406,11 @@ export async function sourcedMenuItems(
     id: action.id,
     label: providerLabel(action),
     description: action.description,
-    icon: actionGlyph(action.icon ?? (action.id === CALENDAR_ITEM_ACTION_EDIT ? 'edit' : undefined))
+    // A provider may lead an entry with an SVG data URI instead of a glyph name:
+    // To-Do does for "Open in <plugin>" on another plugin's item (28 Nov).
+    icon: (typeof action.icon === 'string' && (action.icon as string).startsWith('data:image/svg+xml')
+      ? <SourcedGlyph owner={source?.owner ?? item.sourceOwner ?? 'calendar'} icon={action.icon} />
+      : actionGlyph(action.icon ?? (action.id === CALENDAR_ITEM_ACTION_EDIT ? 'edit' : undefined)))
       ?? <PluginGlyph owner={source?.owner ?? item.sourceOwner ?? 'calendar'} />,
     danger: action.danger,
     enabled: action.enabled,
@@ -427,6 +431,18 @@ export async function sourcedMenuItems(
     }] : []),
     ...actions.filter(action => action.id !== CALENDAR_ITEM_ACTION_EDIT && action.id !== 'open-owner').map(toMenuItem)
   ]
+}
+
+/**
+ * Whether Calendar may offer Delete on an item. A provider's item needs the
+ * provider's `remove` and an Edit entry of its own: an item another plugin lists
+ * through To-Do can be moved but not deleted (28 Nov), and its menu has no Edit.
+ */
+export function canDeleteItem(item: CalItem, menu: readonly UiMenuItem[]): boolean {
+  if (item.readOnly || item.kind === 'noteDate') return false
+  if (item.kind !== 'sourced') return true
+  const source = sourceDescriptors().find(provider => provider.sourceId === item.sourceId)
+  return !!source?.methods.includes('remove') && menu.some(entry => 'id' in entry && entry.id === CALENDAR_ITEM_ACTION_EDIT)
 }
 
 export async function calendarItemMenuItems(item: CalItem, onEdit: () => void): Promise<UiMenuItem[]> {
