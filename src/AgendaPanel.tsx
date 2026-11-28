@@ -27,6 +27,7 @@ import { uiText } from './localization'
 import { QuickAdd, type QuickAddState } from './QuickAdd'
 import { editSourcedItem } from './itemSources'
 import { useVisibleRange } from './visibleRange'
+import { isTimedSpanDay } from './overlap'
 
 function sameDay(a: Date, b: Date): boolean {
   return (
@@ -113,7 +114,9 @@ export function AgendaPanel(): ReactElement {
       map.set(it.date, list)
     }
     for (const list of map.values()) {
-      list.sort((a, b) => (a.startTime ?? '99:99').localeCompare(b.startTime ?? '99:99'))
+      // A span's later days begin at midnight, so they sort before that day's own entries.
+      const at = (item: CalItem): string => isTimedSpanDay(item) && item.date !== item.spanStart ? '00:00' : item.startTime ?? '99:99'
+      list.sort((a, b) => at(a).localeCompare(at(b)))
     }
     // Today always has its section (with "No items" when nothing is due), so the Agenda shows where today is.
     if (!search.trim()) for (const day of [todayKey, tc.selectedDate]) if (day && !map.has(day)) map.set(day, [])

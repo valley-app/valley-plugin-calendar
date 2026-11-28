@@ -19,6 +19,7 @@ import { updateEvent } from './events'
 import { openSourcedItem, runSourcedItemAction, sourceDescriptors, sourcedItemActions, updateSourcedItem, type SourcedItem } from './itemSources'
 import { uiText } from './localization'
 import { paletteCssValue } from '@valley/plugin-sdk/palette'
+import { isTimedSpanDay } from './overlap'
 
 // ── unified calendar item model ──────────────────────────────────────────────
 
@@ -257,7 +258,10 @@ export function itemTooltip(item: CalItem): string {
 function agendaTimeRange(item: CalItem): string {
   if (item.icon === 'cake' || item.category === 'birthday') return ''
   if (!item.startTime) return ''
-  const range = item.endTime ? `${item.startTime}–${item.endTime}` : item.startTime
+  // One day of a timed span shows that day's piece: it starts, runs all day, or ends.
+  const range = isTimedSpanDay(item)
+    ? item.date === item.spanStart ? `${item.startTime} →` : item.date === item.endDate && item.endTime ? `→ ${item.endTime}` : uiText('calendar.card.allDay')
+    : item.endTime ? `${item.startTime}–${item.endTime}` : item.startTime
   return item.timeZone && item.timeZone !== 'floating' ? `${range} ${item.timeZone}` : range
 }
 

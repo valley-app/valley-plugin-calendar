@@ -891,6 +891,15 @@ describe('independent Calendar views', () => {
 })
 
 describe('strict agenda rows', () => {
+  it('labels each day of a timed span with that day\'s piece', async () => {
+    setupCalendarApi()
+    const span = { kind: 'sourced', sourceOwner: 'todo', sourceId: 'todo', id: 'offsite', title: 'Board offsite', endDate: '2026-12-03', spanStart: '2026-12-01', startTime: '14:00', endTime: '11:00', completed: false } as const
+    const days: CalItem[] = ['2026-12-01', '2026-12-02', '2026-12-03'].map(date => ({ ...span, date, occurrenceKey: `offsite@${date}` }))
+    await act(async () => render(<>{days.map(item => <CalendarAgendaCard key={item.occurrenceKey} item={item} sourceId="todo" color="palette:green" onClick={() => {}} onDoubleClick={() => {}} onContextMenu={() => {}} />)}</>))
+    const times = [...document.querySelectorAll('.agenda-card-time')].map(node => node.textContent)
+    expect(times).toEqual(['14:00 →', 'All day', '→ 11:00'])
+  })
+
   it('uses exactly one control or icon with aligned optional details', async () => {
     const mock = setupCalendarApi()
     const note = '**Bring labels.**\n\nFull description after the first paragraph.'
