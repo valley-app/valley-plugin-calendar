@@ -69,6 +69,18 @@ describe('week grid move and resize (28 Nov)', () => {
     expect(grid.onCommit).toHaveBeenLastCalledWith(single, '2026-06-10', '11:00', '12:00')
   })
 
+  it('keeps an entry without an end without one when it moves or its top edge is dragged', () => {
+    const open: CalItem = { kind: 'sourced', id: 'o1', sourceId: 'todo', sourceOwner: 'todo', title: 'Abgabe', date: '2026-06-12', startTime: '18:00' }
+    const grid = mount([open])
+    const block = grid.block('o1', '2026-06-12')
+    grid.drag(block, -COL, 0)
+    expect(grid.onCommit).toHaveBeenLastCalledWith(open, '2026-06-11', '18:00', '')
+    grid.drag(top(block)!, 0, -HOUR_PX)
+    expect(grid.onCommit).toHaveBeenLastCalledWith(open, '2026-06-12', '17:00', '')
+    grid.drag(bottom(block)!, 0, HOUR_PX)
+    expect(grid.onCommit).toHaveBeenLastCalledWith(open, '2026-06-12', '18:00', '20:00')
+  })
+
   it('resizes a span from its first day top and its last day bottom, and moves it by whole days', () => {
     const pieces = ['2026-06-08', '2026-06-09', '2026-06-10'].map(span)
     const grid = mount(pieces)

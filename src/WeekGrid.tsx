@@ -292,7 +292,13 @@ export function WeekGrid({
       if (d.mode === 'resize') onCommit(item, item.date, item.startTime!, minutesToTime(d.endMin))
       else if (d.mode === 'resize-start') onCommit(item, item.date, minutesToTime(d.startMin), item.endTime ?? '')
       else onCommit(item, dayKeys[d.dateIndex], item.startTime!, item.endTime ?? '')
-    } else onCommit(item, dayKeys[d.dateIndex], minutesToTime(d.startMin), minutesToTime(d.endMin))
+    } else {
+      // An entry without an end is drawn an hour long; moving it or dragging its
+      // top edge keeps it without one (a Date and time cell cannot hold an end).
+      // Only its bottom edge gives it an end.
+      const end = d.mode === 'resize' || item.endTime ? minutesToTime(d.endMin) : ''
+      onCommit(item, dayKeys[d.dateIndex], minutesToTime(d.startMin), end)
+    }
   }
 
   const beginChipDrag = (e: React.PointerEvent, item: CalItem): void => {
