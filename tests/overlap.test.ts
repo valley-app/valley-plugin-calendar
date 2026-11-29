@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dayMinutes, layoutOverlaps } from '../src/overlap'
+import { dayMinutes, isGridBlock, layoutOverlaps } from '../src/overlap'
 import type { CalItem } from '../src/items'
 
 function item(id: string, startTime: string, endTime?: string): CalItem {
@@ -80,9 +80,10 @@ describe('layoutOverlaps', () => {
     expect(out.get('c')!.z).toBe(3)
   })
 
-  it('an item with no end still occupies its hour', () => {
+  it('an item with no end is no block and takes no lane (29 Nov)', () => {
     const out = layoutOverlaps([item('a', '09:00'), item('b', '09:30', '10:30')])
-    near(out.get('a')!.width, 0.5)
+    expect(out.get('a')).toBeUndefined()
+    near(out.get('b')!.width, 1)
   })
 
   it('a zero-length item still takes a lane', () => {
@@ -121,6 +122,9 @@ describe('a timed entry over several days', () => {
 
   it('keeps one-day entries as they were', () => {
     expect(dayMinutes(item('a', '09:00', '10:30'))).toEqual({ start: 9 * 60, end: 10 * 60 + 30 })
-    expect(dayMinutes(item('b', '09:00'))).toEqual({ start: 9 * 60, end: 10 * 60 })
+    // One date with a time is a deadline in the all-day row, not a block (29 Nov).
+    expect(dayMinutes(item('b', '09:00'))).toBeNull()
+    expect(isGridBlock(item('b', '09:00'))).toBe(false)
+    expect(isGridBlock(item('a', '09:00', '10:30'))).toBe(true)
   })
 })

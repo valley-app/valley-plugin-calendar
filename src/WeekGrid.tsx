@@ -8,7 +8,7 @@ import { paletteCssValue } from '@valley/plugin-sdk/palette'
 import { isoDay, localizedWeekday, minutesToTime, sameDay, timeToMinutes } from './dateMath'
 
 import { calendarItemKey, itemTooltip, type CalItem } from './items'
-import { dayMinutes, isTimedSpanDay, layoutOverlaps, type BlockLayout } from './overlap'
+import { dayMinutes, isGridBlock, isTimedSpanDay, layoutOverlaps, type BlockLayout } from './overlap'
 import { ItemBadges, NoteDateGlyph } from './icons'
 import type { } from './QuickAdd'
 import { uiText } from './localization'
@@ -39,12 +39,8 @@ export function gridHourWindow(
   for (const item of items) {
     const range = dayMinutes(item)
     if (!range) continue
-    const startMin = range.start
-    // An item with no end still occupies its starting hour; `endTime` may also
-    // land exactly on the hour, which needs no extra row.
-    const endMin = item.endTime || isTimedSpanDay(item) ? range.end : startMin
-    startHour = Math.min(startHour, Math.max(0, Math.floor(startMin / 60)))
-    endHour = Math.max(endHour, Math.min(END_HOUR, Math.ceil(endMin / 60)))
+    startHour = Math.min(startHour, Math.max(0, Math.floor(range.start / 60)))
+    endHour = Math.max(endHour, Math.min(END_HOUR, Math.ceil(range.end / 60)))
   }
   return { startHour, endHour }
 }
@@ -175,7 +171,9 @@ export function WeekGrid({
     else el.scrollTop = target
   }, [selectedTime, startBound])
 
-  const timed = items.filter((it) => it.startTime)
+  // Blocks have a start and an end time; every other entry, with or without a
+  // time, sits in the all-day row (29 Nov).
+  const timed = items.filter(isGridBlock)
   /** The block a drag holds: of a span, the day that was grabbed. */
   const grabbedItem = (d: DragState): CalItem | undefined =>
     timed.find((it) => it.id === d.id && (d.day === undefined || it.date === d.day)) ?? timed.find((it) => it.id === d.id)
@@ -184,7 +182,12 @@ export function WeekGrid({
   // week over seven sidebar columns clipped every chip to three letters; the day
   // picker's presence dot is what surfaces all-day items on the other days.
   const allDayDays = days
-  const allDay = items.filter((it) => !it.startTime)
+  // Untimed entries first, then by time; a span names its time on its first day only.
+  const chipTime = (it: CalItem): string => it.startTime && (!it.spanStart || it.date === it.spanStart) ? it.startTime : ''
+  const allDay = items.filter((it) => !isGridBlock(it))
+    .map((it, order) => ({ it, order }))
+    .sort((a, b) => (chipTime(a.it) || '').localeCompare(chipTime(b.it) || '') || a.order - b.order)
+    .map(({ it }) => it)
 
   // Horizontal geometry for overlapping blocks, one cluster pass per day. Keyed
   // by day *and* id, because a recurrence can land on two days of the same week
@@ -192,7 +195,7 @@ export function WeekGrid({
   const laneLayout = React.useMemo(() => {
     const byDay = new Map<string, CalItem[]>()
     for (const it of items) {
-      if (!it.startTime) continue
+      if (!isGridBlock(it)) continue
       const list = byDay.get(it.date) ?? []
       list.push(it)
       byDay.set(it.date, list)
@@ -324,7 +327,8 @@ export function WeekGrid({
   const endChipDrag = (item: CalItem): void => {
     if (!chipDrag) return
     setChipDrag(null)
-    if (chipDrag.dateIndex !== chipDrag.origIndex) onCommit(item, dayKeys[chipDrag.dateIndex], '', '')
+    // A chip changes its day and keeps its time.
+    if (chipDrag.dateIndex !== chipDrag.origIndex) onCommit(item, dayKeys[chipDrag.dateIndex], item.startTime ?? '', item.endTime ?? '')
   }
 
   const onColumnPointerDown = (e: React.PointerEvent, dayIndex: number): void => {
@@ -430,13 +434,14 @@ export function WeekGrid({
                       ...(it.borderColor ? { ['--chip-border' as string]: paletteCssValue(it.borderColor) } : {}),
                       ...(shift ? { transform: `translateX(${shift * colWidth}px)`, position: 'relative', zIndex: 9 } : {})
                     }}
-                    title={itemTooltip(it)}
+                    title={chipTime(it) ? `${itemTooltip(it)} · ${chipTime(it)}` : itemTooltip(it)}
                     onClick={(e) => { e.stopPropagation(); if (!movedRef.current) onSelectItem(it) }}
                     onDoubleClick={(e) => { e.stopPropagation(); if (!movedRef.current) onEditItem(it) }}
                     onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); onItemAction?.(it, e) }}
                   >
                     <CalendarCompletion item={it} />
           {!(it.kind === 'sourced' && typeof it.completed === 'boolean') && (it.sourceOwner ? <SourcedGlyph owner={it.sourceOwner} icon={it.icon} /> : it.icon && <NoteDateGlyph id={it.icon} className="calendar-chip-glyph" />)}
+                    {chipTime(it) && <span className="calendar-chip-time">{chipTime(it)}</span>}
                     <span className="calendar-chip-title">{it.title}</span>
                     <ItemBadges badges={it.badges} />
                   </div>

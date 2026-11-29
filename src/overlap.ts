@@ -24,8 +24,6 @@ export interface BlockLayout {
   z: number
 }
 
-/** An item with no end occupies an hour — the same rule the grid paints with. */
-const DEFAULT_SPAN_MIN = 60
 /** Nothing collides on less than this, so a zero-length event still takes a lane. */
 const MIN_SPAN_MIN = 5
 /**
@@ -51,18 +49,28 @@ export function isTimedSpanDay(item: CalItem): boolean {
 }
 
 /**
- * The minutes one day of a timed entry covers in the week grid. An entry that
+ * Is this entry a block in the week grid's hours (29 Nov, "Every entry")? Only
+ * an entry with a start and an end time has a length; one date, with or without
+ * a time, is a deadline and sits in the all-day row with its time on the chip.
+ */
+export function isGridBlock(item: CalItem): boolean {
+  return !!item.startTime && !!item.endTime
+}
+
+/**
+ * The minutes one day of a timed entry covers in the week grid; null for an
+ * entry that is not a block ({@link isGridBlock}). An entry that
  * runs over several days is one block: from its start time to midnight on its
  * first day, the whole of every day between, and from midnight to its end time
  * on its last day (the whole last day when it has no end time).
  */
 export function dayMinutes(item: CalItem): { start: number; end: number } | null {
-  if (!item.startTime) return null
-  const start = timeToMinutes(item.startTime)
-  if (!isTimedSpanDay(item)) return { start, end: item.endTime ? timeToMinutes(item.endTime) : start + DEFAULT_SPAN_MIN }
+  if (!isGridBlock(item)) return null
+  const start = timeToMinutes(item.startTime!)
+  if (!isTimedSpanDay(item)) return { start, end: timeToMinutes(item.endTime!) }
   return {
     start: item.date === item.spanStart ? start : 0,
-    end: item.date === item.endDate && item.endTime ? timeToMinutes(item.endTime) : DAY_MIN
+    end: item.date === item.endDate ? timeToMinutes(item.endTime!) : DAY_MIN
   }
 }
 

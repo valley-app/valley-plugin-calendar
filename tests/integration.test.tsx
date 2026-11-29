@@ -2307,8 +2307,8 @@ describe('grid hour window', () => {
     expect(gridHourWindow([at('23:00', '23:30')], 7, 22)).toEqual({ startHour: 7, endHour: 24 })
   })
 
-  it('covers an item with no end time by its starting hour', () => {
-    expect(gridHourWindow([at('23:30')], 7, 22)).toEqual({ startHour: 7, endHour: 24 })
+  it('ignores an item with a start but no end time, which sits in the all-day row (29 Nov)', () => {
+    expect(gridHourWindow([at('23:30')], 7, 22)).toEqual({ startHour: 7, endHour: 22 })
   })
 
   it('ignores all-day items, which never sit in the time grid', () => {

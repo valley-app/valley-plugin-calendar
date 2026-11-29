@@ -69,18 +69,6 @@ describe('week grid move and resize (28 Nov)', () => {
     expect(grid.onCommit).toHaveBeenLastCalledWith(single, '2026-06-10', '11:00', '12:00')
   })
 
-  it('keeps an entry without an end without one when it moves or its top edge is dragged', () => {
-    const open: CalItem = { kind: 'sourced', id: 'o1', sourceId: 'todo', sourceOwner: 'todo', title: 'Abgabe', date: '2026-06-12', startTime: '18:00' }
-    const grid = mount([open])
-    const block = grid.block('o1', '2026-06-12')
-    grid.drag(block, -COL, 0)
-    expect(grid.onCommit).toHaveBeenLastCalledWith(open, '2026-06-11', '18:00', '')
-    grid.drag(top(block)!, 0, -HOUR_PX)
-    expect(grid.onCommit).toHaveBeenLastCalledWith(open, '2026-06-12', '17:00', '')
-    grid.drag(bottom(block)!, 0, HOUR_PX)
-    expect(grid.onCommit).toHaveBeenLastCalledWith(open, '2026-06-12', '18:00', '20:00')
-  })
-
   it('resizes a span from its first day top and its last day bottom, and moves it by whole days', () => {
     const pieces = ['2026-06-08', '2026-06-09', '2026-06-10'].map(span)
     const grid = mount(pieces)
@@ -111,15 +99,24 @@ describe('week grid move and resize (28 Nov)', () => {
     expect(grid.onCommit).toHaveBeenLastCalledWith(allDay, '2026-06-10', '', '')
   })
 
-  it('gives an entry whose owner stores no end only its top edge (29 Nov)', () => {
-    const startOnly: CalItem = { kind: 'sourced', id: 'h1', sourceId: 'todo', sourceOwner: 'todo', title: 'Ideale Gase', date: '2026-06-12', startTime: '12:15', editableTimes: 'start' }
-    const grid = mount([startOnly])
-    const block = grid.block('h1', '2026-06-12')
-    expect(bottom(block)).toBeNull()
-    grid.drag(top(block)!, 0, -HOUR_PX)
-    expect(grid.onCommit).toHaveBeenLastCalledWith(startOnly, '2026-06-12', '11:15', '')
-    grid.drag(block, -COL, 0)
-    expect(grid.onCommit).toHaveBeenLastCalledWith(startOnly, '2026-06-11', '12:15', '')
+  it('puts an entry with one date, with or without a time, in the all-day row and keeps its time when dragged (29 Nov)', () => {
+    const deadline: CalItem = { kind: 'sourced', id: 'h1', sourceId: 'todo', sourceOwner: 'todo', title: 'Ideale Gase', date: '2026-06-12', startTime: '12:15' }
+    const morning: CalItem = { kind: 'event', id: 'm1', title: 'Breakfast', date: '2026-06-12', startTime: '08:00' }
+    const openSpan = (date: string): CalItem => ({ kind: 'sourced', id: 'o1', sourceId: 'todo', sourceOwner: 'todo', title: 'Window', date, spanStart: '2026-06-08', endDate: '2026-06-09', startTime: '09:00' })
+    const grid = mount([deadline, allDay, morning, openSpan('2026-06-08'), openSpan('2026-06-09')])
+    expect(grid.container.querySelector('.calendar-weekgrid-block')).toBeNull()
+    const column = (n: number) => grid.container.querySelectorAll('.calendar-weekgrid-alldaycol')[n]
+    // Untimed first, then by time; the chip names its time.
+    expect([...column(4).querySelectorAll('.calendar-chip')].map((chip) => chip.textContent)).toEqual(['08:00Breakfast', '12:15Ideale Gase'])
+    // A span without an end time names its start on its first day only.
+    expect(column(0).textContent).toContain('09:00Window')
+    expect(column(1).textContent).toContain('Window')
+    expect(column(1).textContent).not.toContain('09:00')
+    const chip = [...column(4).querySelectorAll('.calendar-chip')][1]
+    fireEvent.pointerDown(chip, { clientX: 500, clientY: 10, pointerId: 1, button: 0 })
+    fireEvent.pointerMove(chip, { clientX: 500 - COL, clientY: 10, pointerId: 1 })
+    fireEvent.pointerUp(chip, { clientX: 500 - COL, clientY: 10, pointerId: 1 })
+    expect(grid.onCommit).toHaveBeenLastCalledWith(deadline, '2026-06-11', '12:15', '')
   })
 
   it('starts nothing on a right-click', () => {
