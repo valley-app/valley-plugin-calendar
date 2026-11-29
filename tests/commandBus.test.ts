@@ -240,4 +240,19 @@ describe('calendar command refusals and yearly sources', () => {
     expect(await mock.api.commands.execute('calendar:get', { sourceId, id: `${year}|fern` })).toMatchObject({ ok: true, value: { kind: 'sourced', id: `${year}|fern`, date: `${year}-05-12` } })
     expect(list.mock.calls.every(([request]) => request.startDate >= `${year - 1}-01-01`)).toBe(true)
   })
+
+  it('lists a forwarded plugin item with its editable times through the published list-items contract (29 Nov)', async () => {
+    const mock = createMockValleyApi({
+      manifest: { id: 'calendar', datasets: config.datasets as unknown as ValleyPluginManifest['datasets'], noteDocuments: config.noteDocuments },
+      datasets: { 'calendar.events': [], 'calendar.event_tags': [], 'calendar.event_links': [], 'calendar.event_attachments': [] }
+    })
+    validatePublishedResults(mock)
+    initCalendarRuntime(mock.api)
+    registerCalendarCommands(mock.api)
+    // The shape To-Do forwards for another plugin's item (Cortex weeks): readOnly false, editableTimes, an SVG icon.
+    const items = [{ id: 'ext:quiz:exercises-1/k/2/due', title: 'Thermodynamik · Kolloquium · Week 2', date: '2026-12-02', startTime: '14:00', endTime: '16:00', completed: false, group: 'School', color: 'palette:blue', icon: 'data:image/svg+xml;charset=utf-8,%3Csvg%2F%3E', readOnly: false, editableTimes: 'range' } as CalendarSourceItem]
+    mock.provideInterop(CALENDAR_ITEM_SOURCE_V2, { list: async () => ({ items, revision: 'todo:1' }) }, 'todo')
+    const listed = await mock.api.commands.execute('calendar:list-items', { from: '2026-12-01', to: '2026-12-31' })
+    expect(listed, JSON.stringify(listed)).toMatchObject({ ok: true, value: [{ kind: 'sourced', id: items[0].id, editableTimes: 'range', sourced: { editableTimes: 'range', icon: items[0].icon } }] })
+  })
 })

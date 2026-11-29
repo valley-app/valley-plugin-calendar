@@ -26,6 +26,7 @@ const resultNullable = (schema: Record<string, unknown>): Record<string, unknown
 const resultLocation = resultObject({ name: resultText, lng: { type: 'number', minimum: -180, maximum: 180 }, lat: { type: 'number', minimum: -90, maximum: 90 } }, ['name'])
 const resultFields = resultList(resultObject({ key: resultText, value: resultText }))
 const resultBadges = resultList({ enum: ['note', 'link', 'attachment', 'location'] }, 4)
+const resultEditableTimes = { enum: ['day', 'start', 'range'] }
 const eventResult = resultObject({
   ...Object.fromEntries(['id', 'title', 'date', 'endDate', 'startTime', 'endTime', 'color', 'category', 'groupId', 'group', 'note', 'filePath', 'createdAt', 'updatedAt', 'source', 'accountId', 'calendarId', 'reminderTime'].map(key => [key, resultText])),
   allDay: resultBoolean, readOnly: resultBoolean, reminderOffsets: resultList({ type: 'number' }), tags: resultList(resultText), urls: resultList(resultText), attachments: resultList(resultText), location: resultLocation
@@ -33,11 +34,14 @@ const eventResult = resultObject({
 const sourceResult = resultObject({
   ...Object.fromEntries(['id', 'title', 'date', 'endDate', 'startTime', 'endTime', 'filePath', 'note', 'priority', 'status', 'group', 'color', 'borderColor', 'icon'].map(key => [key, resultText])),
   completed: resultBoolean, readOnly: resultBoolean, tags: resultList(resultText), urls: resultList(resultText), attachments: resultList(resultText), location: resultLocation, fields: resultFields, badges: resultBadges,
-  documentRef: resultObject({ pluginId: resultText, sourceId: resultText, itemId: resultText })
+  documentRef: resultObject({ pluginId: resultText, sourceId: resultText, itemId: resultText }),
+  // Which times the owner can store (29 Nov): a key Calendar reads from a provider's item (`items.tsx` editableTimesOf).
+  editableTimes: resultEditableTimes
 }, ['id', 'title', 'date'])
 const itemResult = resultObject({
   ...Object.fromEntries(['id', 'title', 'date', 'endDate', 'occurrenceKey', 'startTime', 'endTime', 'timeZone', 'filePath', 'sourceId', 'sourceOwner', 'sourceLabelKey', 'note', 'category', 'groupId', 'group', 'priority', 'status', 'color', 'borderColor', 'icon'].map(key => [key, resultText])),
-  kind: { enum: ['event', 'sourced'] }, completed: resultBoolean, readOnly: resultBoolean, event: eventResult, sourced: sourceResult, tags: resultList(resultText), urls: resultList(resultText), attachments: resultList(resultText), location: resultLocation, fields: resultFields, badges: resultBadges
+  kind: { enum: ['event', 'sourced'] }, completed: resultBoolean, readOnly: resultBoolean, event: eventResult, sourced: sourceResult, tags: resultList(resultText), urls: resultList(resultText), attachments: resultList(resultText), location: resultLocation, fields: resultFields, badges: resultBadges,
+  editableTimes: resultEditableTimes
 }, ['kind', 'id', 'title', 'date'])
 const actionResult = (depth: number): Record<string, unknown> => resultObject({ id: resultText, label: resultText, labelKey: resultText, description: resultText, icon: { enum: ['note', 'attachment', 'link', 'map', 'edit', 'open', 'checklist'] }, danger: resultBoolean, enabled: resultBoolean, ...(depth ? { submenu: resultList(actionResult(depth - 1), 100) } : {}) }, ['id', 'label'])
 const integrationResult = resultObject({ name: resultText, description: resultText, version: resultText, author: resultText, localized: resultObject(Object.fromEntries(['en', 'de', 'es', 'fr', 'zh-CN'].map(key => [key, resultObject({ name: resultText, description: resultText }, ['name'])])), []) }, ['name', 'version'])

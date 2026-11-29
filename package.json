@@ -1,6 +1,6 @@
 {
   "name": "@valley/plugin-calendar",
-  "version": "3.3.45",
+  "version": "3.3.46",
   "license": "MIT",
   "private": true,
   "type": "module",
