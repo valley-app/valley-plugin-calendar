@@ -88,6 +88,12 @@ export interface CalItem {
   badges?: CalendarItemBadge[]
   /** Pulled from a connected remote calendar or scraped from a note — display only. */
   readOnly?: boolean
+  /**
+   * Which times the owner can store (29 Nov), sent by To-Do for other plugins'
+   * items: `day` a day only, `start` a day and a start time (no end, so a block
+   * has no end edge), `range` everything. Absent: everything.
+   */
+  editableTimes?: 'day' | 'start' | 'range'
 }
 
 export function calendarItemKey(item: CalItem): string {
@@ -157,6 +163,12 @@ export function openItemInCalendarMain(item: CalItem, origin?: CalendarSelection
   })
 }
 
+/** A provider's `editableTimes`, an optional key the SDK type does not list yet (29 Nov). */
+function editableTimesOf(item: CalendarSourceItem): CalItem['editableTimes'] {
+  const value = (item as { editableTimes?: unknown }).editableTimes
+  return value === 'day' || value === 'start' || value === 'range' ? value : undefined
+}
+
 /** A contributed item, in the Calendar's own vocabulary. */
 export function sourcedToItem({ sourceId, sourceOwner, labelKey, item, editable }: SourcedItem): CalItem {
   return {
@@ -186,7 +198,8 @@ export function sourcedToItem({ sourceId, sourceOwner, labelKey, item, editable 
     icon: item.icon,
     fields: item.fields,
     badges: item.badges,
-    readOnly: item.readOnly || !editable
+    readOnly: item.readOnly || !editable,
+    ...(editableTimesOf(item) ? { editableTimes: editableTimesOf(item) } : {})
   }
 }
 

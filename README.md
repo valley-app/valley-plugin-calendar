@@ -58,6 +58,7 @@ Plugins register `CALENDAR_ITEM_SOURCE_V2` from the injected SDK. Calendar owns 
 | `tags`, `urls`, `attachments` | Optional string arrays. |
 | `group`, `priority`, `status`, `filePath`, `icon`, `color`, `borderColor` | Optional strings from the SDK contract. |
 | `readOnly` | Optional boolean preventing Calendar mutations; provider-owned Edit may still open the original record. |
+| `editableTimes` | Optional `day`, `start` or `range` (29 Nov, not yet in the SDK type): the times the owner can store. `start` (a day and a start time, no end) gives a week-grid block no end edge. Absent means every time. |
 | `fields` | Optional `{ key, value }` string pairs for chip hover text only; never agenda rows or context-menu entries. |
 | `documentRef` | Optional `{ pluginId, sourceId, itemId }` document identity. |
 

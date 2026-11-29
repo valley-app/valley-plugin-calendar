@@ -221,6 +221,8 @@ export function WeekGrid({
     // is its start time and its last day's bottom edge its end time (28 Nov);
     // the days between have no edge of their own.
     if (isTimedSpanDay(item) && (mode === 'resize' && item.date !== item.endDate || mode === 'resize-start' && item.date !== item.spanStart)) return
+    // An owner that stores no end (a Date and time cell, 29 Nov) has no end edge.
+    if (mode === 'resize' && item.editableTimes === 'start') return
     const dateIndex = dayKeys.indexOf(item.date)
     if (dateIndex === -1) return
     movedRef.current = false
@@ -539,7 +541,7 @@ export function WeekGrid({
                         onPointerDown={(e) => beginDrag(e, it, 'resize-start')}
                       />
                     )}
-                    {!it.readOnly && (!spanDay || it.date === it.endDate) && (
+                    {!it.readOnly && it.editableTimes !== 'start' && (!spanDay || it.date === it.endDate) && (
                       <div
                         className="calendar-weekgrid-resize"
                         onPointerDown={(e) => beginDrag(e, it, 'resize')}

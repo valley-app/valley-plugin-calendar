@@ -111,6 +111,17 @@ describe('week grid move and resize (28 Nov)', () => {
     expect(grid.onCommit).toHaveBeenLastCalledWith(allDay, '2026-06-10', '', '')
   })
 
+  it('gives an entry whose owner stores no end only its top edge (29 Nov)', () => {
+    const startOnly: CalItem = { kind: 'sourced', id: 'h1', sourceId: 'todo', sourceOwner: 'todo', title: 'Ideale Gase', date: '2026-06-12', startTime: '12:15', editableTimes: 'start' }
+    const grid = mount([startOnly])
+    const block = grid.block('h1', '2026-06-12')
+    expect(bottom(block)).toBeNull()
+    grid.drag(top(block)!, 0, -HOUR_PX)
+    expect(grid.onCommit).toHaveBeenLastCalledWith(startOnly, '2026-06-12', '11:15', '')
+    grid.drag(block, -COL, 0)
+    expect(grid.onCommit).toHaveBeenLastCalledWith(startOnly, '2026-06-11', '12:15', '')
+  })
+
   it('starts nothing on a right-click', () => {
     const grid = mount([single])
     const block = grid.block('e1', '2026-06-09')
@@ -145,7 +156,7 @@ describe('menus of items another plugin lists through To-Do (28 Nov)', () => {
     initRuntime(mock.api)
     const icon = `data:image/svg+xml;charset=utf-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M0 0h24v24H0z"/></svg>')}`
     mock.provideInterop(CALENDAR_ITEM_SOURCE_V2, {
-      list: async () => ({ items: [{ id: 'ext:quiz:w1', title: 'Week 1', date: '2026-06-09' }, { id: 't1', title: 'Task', date: '2026-06-09' }], revision: '1' }),
+      list: async () => ({ items: [{ id: 'ext:quiz:w1', title: 'Week 1', date: '2026-06-09', startTime: '12:15', editableTimes: 'start' }, { id: 't1', title: 'Task', date: '2026-06-09' }], revision: '1' }),
       update: async () => true,
       remove: async () => true,
       open: async () => {},
@@ -153,6 +164,8 @@ describe('menus of items another plugin lists through To-Do (28 Nov)', () => {
       runAction: async () => true
     }, 'todo')
     const [foreign, own] = (await listSourcedItems(true, '2026-06-01', '2026-06-30')).map(sourcedToItem)
+    expect(foreign.editableTimes).toBe('start')
+    expect(own.editableTimes).toBeUndefined()
     const foreignMenu = await calendarItemMenuItems(foreign, vi.fn())
     expect(foreignMenu.map((entry) => 'label' in entry ? entry.label : '')).toEqual(['Open in Calendar', 'Open in todo', 'Open in Cortex'])
     const cortex = foreignMenu.find((entry) => 'label' in entry && entry.label === 'Open in Cortex')!
