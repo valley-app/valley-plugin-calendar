@@ -2378,13 +2378,14 @@ describe('Calendar item destination setting', () => {
 })
 
 describe('Calendar plugin integrations section', () => {
-  it('uses the shared Plugins glyph and Calendar-only top spacing', async () => {
+  it('uses Valley\u2019s triangle Plugins glyph and Calendar-only top spacing', async () => {
     setupCalendarApi()
     const { container } = render(React.createElement(CalendarSettings, { section: 'plugins' }))
 
-    expect(CALENDAR_PLUGIN_CONFIG.settingsSections).toContainEqual(
-      expect.objectContaining({ id: 'plugins', icon: 'blocks' })
-    )
+    // The app's own Plugins glyph (four triangles), as an SVG data URI the Settings nav masks (29 Nov).
+    const plugins = CALENDAR_PLUGIN_CONFIG.settingsSections.find((section: { id: string }) => section.id === 'plugins') as { icon: string }
+    expect(plugins.icon.startsWith('data:image/svg+xml,')).toBe(true)
+    expect(decodeURIComponent(plugins.icon)).toContain('M5.67 13.43L1 21.53L10.35 21.53Z')
     expect(container.querySelector('.calendar-plugins-settings')).toBeInTheDocument()
 
     const disposeStyles = injectCalendarStyles()
