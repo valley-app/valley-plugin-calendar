@@ -28,3 +28,40 @@
 - Every entry that is not `readOnly` moves and resizes in the week grid (28 Nov: "make sure in calendar i can always resize move around"): a timed block has a top edge (start) and a bottom edge (end); a timed span's first day carries only the top edge and its last day only the bottom edge, and a span moved by any day shifts both ends by whole days (`persistItemMove`); all-day chips drag sideways by whole days. Never refuse a resize for a span piece again; `tests/weekGridDrag.test.tsx` pins it. A contributed item gets Delete only when its source has `remove` and its own menu has Edit (`canDeleteItem`), since items To-Do forwards from other plugins are movable but not deletable.
 - Week-grid rows (29 Nov: "Every entry"): only an entry with a start time and an end time is a block in the hours (`isGridBlock` in `src/overlap.ts`, which `dayMinutes`, the lane layout and the hour window follow). One date, with or without a time, and a span whose end has no time go to the all-day row with the time on the chip, untimed first, then by time; dragging such a chip changes the day and keeps the time. Never draw an entry without an end time as an hour-long block again.
 - The right sidebar's Month view carries one SDK 8.10 plugin slot, `calendar.rightSidebar.monthAgenda` (`CALENDAR_RIGHT_SIDEBAR_SLOT` in `src/Calendar.tsx`), between the grid and `.calendar-todos` (30 Nov): `api.ui.PluginSlot` with `data: { date }` and `padding: var(--space-4) 0 0`, in `.calendar-plugin-slot` whose negative top margin takes back the scroll area's gap, so an empty slot leaves no space. Never in the main page, the left sidebar, Week or Year, and never a Calendar-drawn box: other plugins draw their own view in it (Weather's Main place box first). README → Plugin slot is the provider documentation.
+
+## Decisions
+
+### Surfaces and views
+
+- Calendar and To-Do item editors open in plugin-owned modals from every surface; never embed their edit forms in right-sidebar Properties or route editing through `showProperties` (the Properties Calendar tab stays read-only).
+- Main and right-sidebar Week/Month/Year modes stay independent, and view tabs are ordered Week, Month, Year. Repeated date selection keeps that date selected instead of clearing it and jumping another surface back to today.
+- Date-selection checks exercise asynchronous sandbox time-control updates: apply date patches locally and receive authoritative state through the subscription. Never put a sandbox mutation's return value directly into React state or infer live animation behavior from synchronous mocks. Time-control persistence belongs to core IPC, never to Calendar's own file access.
+- Header filter buttons are icon-only, never with selected/total counts such as `5/7`; counts stay inside filter menus and inspectors.
+- The Note dates header uses `MdOutlinePushPin`.
+
+### Agenda rows
+
+- Agenda rows share one layout: exactly one left-hand control (task checkbox) or source-coloured plugin icon, then title, optional time, optional location/map link and description aligned in the right column; the glyph aligns with the first title line when text wraps. No colour dots, badges, age/extra-field rows or provider-specific layouts; providers follow the fixed contribution schema.
+- Contributed To-Do items use To-Do's exact rail task glyph, never the Calendar event glyph.
+- A click reveals the item in Calendar; right-click offers Edit in its owning plugin, Open in Calendar and Open in the source plugin.
+- The compact right-sidebar Month list reuses the left Agenda item rows and hover treatment on a transparent background like the surrounding sidebar, without a redundant selected-day header. Never To-Do's denser row structure, checkbox rail, repeated date metadata, separators or trailing options action.
+- Agenda scroll containers reserve at least 6px inline padding for the full row reveal outline and glow; verify both side edges of a highlighted row and that the last row scrolls fully above the footer (outer sidebar padding does not prevent inner clipping). The compact month agenda uses only that 6px clearance at the sidebar edges, never the month grid's outer padding; keep the reveal outline and grid spacing.
+- Item context menus never append provider metadata such as Age as disabled text rows. Every plugin-contributed action and submenu entry has a visible leading icon (the source icon, with a visible fallback when the action or plugin icon is unavailable), enforced in Calendar's shared menu renderer for all providers.
+- Contacts birthdays carry their occurrence age in the item's `note` description ("Age 52"), shown under the title in both agenda lists; removing menu metadata never removes it. Contacts omits it when the birth year is unknown.
+
+### Editor
+
+- Week drag creation keeps its selected block visible while the compact editor is open.
+- The compact Event/To-Do editor closes directly on Cancel, Escape or an outside click without an Unsaved changes confirmation. Dismissal stays blocked while saving, and the cancelled draft is cleared without changing saved items.
+- Note editing is a plain fixed-height textarea with Markdown stored as text: no editor modes, line numbers or nested input borders. Form widths and header/footer heights stay stable while typing and scrolling; the SDK ScrollPanel scrolls fields and content together. Verify scrolling over inputs in both directions, up to the complete note field.
+
+### Note-date sources
+
+- Add source and Delete source keep glyph and label aligned inside one button child. Source icons are editable SVG assets, seeded without overwriting saved artwork.
+- Showcase notes are ready only when connected to matching note-date sources: verify each configured source finds dated notes, and fix stale folder/frontmatter rules instead of leaving sources red or hiding their warnings. Red is reserved for invalid values or unusable date data.
+
+### Verification
+
+- Sidebar fixes verify both Properties panels, full-height lists, full-item hover/click targets and padded filter/sort popovers in the sandboxed Electron UI.
+- Scrolled notes and sticky date headers never paint over Calendar's header or search field (preview overlays respect scroll-container clipping inside the frame).
+- View tabs, Today and the chevrons are checked with real pointer clicks in Chromium, so overlapping controls cannot pass unnoticed.
