@@ -70,7 +70,7 @@ Context menus contain actions with leading icons, including submenu entries. Cal
 
 ## Plugin slot
 
-The right sidebar's month view leaves room for other plugins between the month grid and the day list (30 Nov, SDK 8.10 plugin slots): slot `calendar.rightSidebar.monthAgenda`. Provide a view for it through the `ui.slotView` interop extension (`PLUGIN_SLOT_VIEW_V1`, `provides` in `config.json`); it renders in your own frame at the sidebar's width (6px from the edges, like the day rows) and as tall as your content, under 16px of space that appears only while a view is drawn. `context.data.date` is the selected day (`YYYY-MM-DD`, today when none is selected). The slot exists only in the right sidebar's Month view: never in the main page, the left sidebar, Week or Year. Weather's Main place box is its first view.
+The right sidebar's month view leaves room for other plugins at the top of the selected day's list (30 Nov, SDK 8.10 plugin slots): slot `calendar.rightSidebar.monthAgenda`. Register a view for it with `api.ui.registerSlotView`; it renders in your own frame at the list's width (6px from the edges, like the day rows) and as tall as your content, above the day's entries with a small space below it that appears only while a view is drawn, and it scrolls with the list. `context.data.date` is the selected day (`YYYY-MM-DD`); a new selection redraws your view with the new date. The slot exists only in the right sidebar's Month view: never in the main page, the left sidebar, Week or Year. Weather's Main place box is its first view.
 
 ## Moving and resizing in the week grid
 

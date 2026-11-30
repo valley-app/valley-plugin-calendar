@@ -1063,11 +1063,9 @@ describe('compact month selected-day entries', () => {
     const { container } = render(React.createElement(Calendar, { variant: 'right' }))
     await waitFor(() => expect(container.querySelectorAll('.calendar-todos .agenda-card')).toHaveLength(3))
     expect(container.querySelector('.calendar-todos .agenda-day-header')).not.toBeInTheDocument()
-    // The SDK 8.10 plugin slot sits between the month grid and the day list, in the right sidebar only.
-    const slot = container.querySelector('.calendar-plugin-slot [data-plugin-slot]')
+    // The SDK 8.10 plugin slot is the first item of the day list (it scrolls with it), in the right sidebar only.
+    const slot = container.querySelector('.calendar-todos > .calendar-plugin-slot:first-child [data-plugin-slot]')
     expect(slot).toHaveAttribute('data-plugin-slot', 'calendar.rightSidebar.monthAgenda')
-    const order = [...container.querySelectorAll('.calendar-stage, .calendar-plugin-slot, .calendar-todos')].map(node => node.className.split(' ')[0])
-    expect(order).toEqual(['calendar-stage', 'calendar-plugin-slot', 'calendar-todos'])
     const titles = [...container.querySelectorAll('.calendar-todos .agenda-card-title')].map((node) => node.textContent)
     expect(titles).toEqual(expect.arrayContaining(['Canopy survey', 'Pack field kit', 'Fern birthday (36)']))
     const todoRow = container.querySelector('[data-calendar-item-id="todo-one"]')

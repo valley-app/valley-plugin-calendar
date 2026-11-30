@@ -55,7 +55,7 @@ export { MONTH_SHORT, WEEKDAY_LABELS, isoDay, parseLocalDate } from './dateMath'
 type CalendarHistoryEntry = Pick<TimeControlState, 'view' | 'cursor' | 'selectedDate' | 'rangeStart' | 'rangeEnd'>
 
 const CALENDAR_HISTORY_LIMIT = 20
-/** The plugin slot between the right sidebar's month grid and its day list (SDK 8.10; documented in README → Plugin slot). */
+/** The plugin slot at the top of the right sidebar's day list, under the month grid (SDK 8.10; documented in README → Plugin slot). */
 export const CALENDAR_RIGHT_SIDEBAR_SLOT = 'calendar.rightSidebar.monthAgenda'
 
 function sameCalendarHistoryEntry(a: CalendarHistoryEntry | undefined, b: CalendarHistoryEntry): boolean {
@@ -700,13 +700,14 @@ export function Calendar({
           {view === 'year' && <YearGrid year={year} today={today} weekStart={weekStart} revealTarget={revealTarget} onPickMonth={(m) => patch({ view: 'month', cursor: `${year}-${String(m + 1).padStart(2, '0')}-01` })} />}
         </div>
       </div>}
-      {variant === 'right' && view === 'month' && api.ui.PluginSlot && (
-        <div className="calendar-plugin-slot">
-          <api.ui.PluginSlot slot={CALENDAR_RIGHT_SIDEBAR_SLOT} data={{ date: tc.selectedDate ?? isoDay(today) }} padding="var(--space-4) 0 0" />
-        </div>
-      )}
       {compactLayout && view === 'month' && tc.selectedDate && (
         <div className="calendar-todos">
+          {/* Other plugins' views for the selected day (SDK 8.10 plugin slot): the first item of the list, scrolling with it. */}
+          {variant === 'right' && api.ui.PluginSlot && (
+            <div className="calendar-plugin-slot">
+              <api.ui.PluginSlot slot={CALENDAR_RIGHT_SIDEBAR_SLOT} data={{ date: tc.selectedDate }} padding="0 0 var(--space-2)" />
+            </div>
+          )}
           {dayList.length === 0 ? (
             <div className="agenda-day-empty">{uiText('auto.d669db3f6b34')}</div>
           ) : (
