@@ -539,6 +539,14 @@ export const calendarStyles = `
   font-weight: var(--font-semi-bold);
 }
 
+/* Other plugins' views between the right sidebar's month grid and its day list (SDK 8.10 plugin slot). The negative top
+   margin takes back the scroll area's gap, so an empty slot leaves no space; a filled slot brings that gap back as its
+   own top padding. Its sides line up with the day rows' 6px inset. */
+.calendar-plugin-slot {
+  flex-shrink: 0;
+  margin: calc(-1 * var(--space-4)) calc(var(--space-3) / 2) 0;
+}
+
 /* Selected-day Agenda section below the compact month grid. */
 .calendar-todos {
   display: flex;
