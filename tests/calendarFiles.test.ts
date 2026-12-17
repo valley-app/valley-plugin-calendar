@@ -302,3 +302,22 @@ it('keeps URL, ATTACH and CATEGORIES with their parameters when only the title c
   expect(changed).not.toContain('ATTACH')
   expect(read(changed).entries[0]).toMatchObject({ title: 'Bäume', tags: ['Wald'] })
 })
+
+it('counts equal URL and ATTACH values when one is removed or a duplicate is added', () => {
+  const url = 'https://example.com/survey'
+  const file = 'assets/map.pdf'
+  const lines = [`URL;X-L=one:${url}`, `URL;X-L=two:${url}`, `ATTACH;X-L=one:${file}`, `ATTACH;X-L=two:${file}`]
+  const raw = wrap(event(lines.map(line => `${line}\r\n`).join('')))
+  const item = read(raw).entries[0]
+  expect(item).toMatchObject({ urls: [url, url], attachments: [file, file] })
+  const dropped = editCalendarFile(raw, item, { title: item.title, date: item.date, endDate: item.endDate, urls: [url], attachments: [file] }, 'series')
+  expect.soft(dropped.match(/\r\nURL[;:]/g)).toHaveLength(1)
+  expect.soft(dropped.match(/\r\nATTACH[;:]/g)).toHaveLength(1)
+  expect.soft(read(dropped).entries[0]).toMatchObject({ urls: [url], attachments: [file] })
+  const single = wrap(event(`URL:${url}\r\nATTACH:${file}\r\n`))
+  const one = read(single).entries[0]
+  const added = editCalendarFile(single, one, { title: one.title, date: one.date, endDate: one.endDate, urls: [url, url], attachments: [file, file] }, 'series')
+  expect.soft(added.match(/\r\nURL[;:]/g)).toHaveLength(2)
+  expect.soft(added.match(/\r\nATTACH[;:]/g)).toHaveLength(2)
+  expect(read(added).entries[0]).toMatchObject({ urls: [url, url], attachments: [file, file] })
+})

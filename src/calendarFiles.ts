@@ -233,10 +233,13 @@ function preserveCalendar(raw: string, original: ICAL.Component, edited: ICAL.Co
 }
 
 function keepValues(component: ICAL.Component, present: ICAL.Property[], name: string, values: string[]): void {
-  const wanted = new Set(values)
-  for (const property of present) if (!wanted.has(String(property.getFirstValue()))) component.removeProperty(property)
-  const kept = new Set(present.map(property => String(property.getFirstValue())))
-  for (const value of values) if (!kept.has(value)) component.addPropertyWithValue(name, value)
+  const left = [...values]
+  for (const property of present) {
+    const index = left.indexOf(String(property.getFirstValue()))
+    if (index < 0) component.removeProperty(property)
+    else left.splice(index, 1)
+  }
+  for (const value of left) component.addPropertyWithValue(name, value)
 }
 
 export function editCalendarFile(raw: string, entry: CalendarFileEntry, patch: CalendarItemPatch, scope: 'occurrence' | 'series'): string {
