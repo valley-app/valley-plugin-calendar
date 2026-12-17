@@ -2,12 +2,15 @@ import ICAL from 'ical.js'
 import type { CalendarItemPatch } from '@valley/plugin-sdk'
 import { api } from './runtime'
 import { addDays } from './dateMath'
+import { uiText } from './localization'
 
 export interface CalendarFileEntry {
   id: string
   path: string
   uid: string
   component: number
+  fingerprint: string
+  exception?: string
   period?: number
   recurrenceId?: string
   recurring: boolean
@@ -81,13 +84,49 @@ function alarmTimes(event: ICAL.Event, start: ICAL.Time, end: ICAL.Time): { id: 
   })
 }
 
-function entryFor(path: string, component: number, event: ICAL.Event, start: ICAL.Time, end: ICAL.Time, recurrenceId?: string): CalendarFileEntry {
+function digest(text: string): string {
+  let a = 0xdeadbeef, b = 0x41c6ce57
+  for (let i = 0; i < text.length; i++) { const code = text.charCodeAt(i); a = Math.imul(a ^ code, 2654435761); b = Math.imul(b ^ code, 1597334677) }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909)
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909)
+  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36)
+}
+
+function fingerprints(components: ICAL.Component[]): Map<ICAL.Component, string> {
+  const seen = new Map<string, number>()
+  return new Map(components.map(component => {
+    const hash = digest(component.toString())
+    const ordinal = seen.get(hash) ?? 0
+    seen.set(hash, ordinal + 1)
+    return [component, `${hash}.${ordinal}`]
+  }))
+}
+
+function refusal(key: string, code: string): Error {
+  return Object.assign(new Error(uiText(key)), { code, outcome: 'not-applied' })
+}
+
+function locate(root: ICAL.Component, entry: CalendarFileEntry, occurrence: boolean): { component: ICAL.Component; exception?: ICAL.Component } {
+  const components = root.getAllSubcomponents()
+  const marks = fingerprints(components)
+  const component = components[entry.component]
+  if (!component || marks.get(component) !== entry.fingerprint) throw refusal('calendar.error.changed', 'CALENDAR_ENTRY_CHANGED')
+  if (!entry.recurrenceId) return { component }
+  const uid = component.getFirstPropertyValue('uid')
+  const sameUid = components.filter(candidate => candidate.name === 'vevent' && candidate.getFirstPropertyValue('uid') === uid)
+  if (occurrence && sameUid.filter(candidate => !candidate.hasProperty('recurrence-id')).length > 1) throw refusal('calendar.error.seriesAmbiguous', 'CALENDAR_SERIES_AMBIGUOUS')
+  const exceptions = sameUid.filter(candidate => candidate.hasProperty('recurrence-id') && String(candidate.getFirstPropertyValue('recurrence-id')) === entry.recurrenceId)
+  if (exceptions.length > 1 || (exceptions[0] && marks.get(exceptions[0])) !== entry.exception) throw refusal('calendar.error.changed', 'CALENDAR_ENTRY_CHANGED')
+  return { component, exception: exceptions[0] }
+}
+
+function entryFor(path: string, component: number, identity: { fingerprint: string; exception?: string }, event: ICAL.Event, start: ICAL.Time, end: ICAL.Time, recurrenceId?: string): CalendarFileEntry {
   const date = datePart(start)
   const endDate = end.isDate ? addDays(datePart(end), -1) : datePart(end)
   return {
     id: `${path}|${event.uid || component}|${recurrenceId ?? ''}`,
     alarmTimes: alarmTimes(event, start, end),
-    path, uid: event.uid, component, recurrenceId, recurring: event.isRecurring() || Boolean(recurrenceId),
+    path, uid: event.uid, component, ...identity, recurrenceId, recurring: event.isRecurring() || Boolean(recurrenceId),
     urls: event.component.getAllProperties('url').map(property => String(property.getFirstValue())),
     attachments: event.component.getAllProperties('attach').filter(property => property.type === 'uri').map(property => String(property.getFirstValue())),
     title: event.summary || date, tags: event.component.getAllProperties('categories').flatMap(property => property.getValues().map(String)), date, endDate: endDate > date ? endDate : undefined,
@@ -105,6 +144,7 @@ export function parseCalendarFile(raw: string, path: string, startDate: string, 
     if (id) ICAL.TimezoneService.register(new ICAL.Timezone({ component: zone, tzid: id }), id)
   }
   const components = root.getAllSubcomponents()
+  const marks = fingerprints(components)
   const events = components.filter(component => component.name === 'vevent')
   for (const component of components) {
     try {
@@ -120,7 +160,7 @@ export function parseCalendarFile(raw: string, path: string, startDate: string, 
             const position = periodIndex++
             if (datePart(end) < startDate || datePart(start) > endDate) continue
             const availability = String(property.getParameter('fbtype') ?? 'BUSY')
-            result.entries.push({ id: `${path}|${uid}|${position}`, path, uid, component: index, period: position, recurring: false, title: availability, availability, date: datePart(start), endDate: datePart(end) > datePart(start) ? datePart(end) : undefined, timeZone: start.zone.tzid, startTime: clockPart(start), endTime: clockPart(end), note: String(component.getFirstPropertyValue('comment') ?? '') })
+            result.entries.push({ id: `${path}|${uid}|${position}`, path, uid, component: index, fingerprint: marks.get(component)!, period: position, recurring: false, title: availability, availability, date: datePart(start), endDate: datePart(end) > datePart(start) ? datePart(end) : undefined, timeZone: start.zone.tzid, startTime: clockPart(start), endTime: clockPart(end), note: String(component.getFirstPropertyValue('comment') ?? '') })
           }
         }
       } else if (component.name === 'vevent' && !component.hasProperty('recurrence-id')) {
@@ -135,10 +175,10 @@ export function parseCalendarFile(raw: string, path: string, startDate: string, 
             const details = event.getOccurrenceDetails(occurrence)
             if (datePart(details.endDate) < startDate) continue
             if (details.item.component.getFirstPropertyValue('status') === 'CANCELLED') continue
-            result.entries.push(entryFor(path, index, details.item, details.startDate, details.endDate, occurrence.toString()))
+            result.entries.push(entryFor(path, index, { fingerprint: marks.get(component)!, ...(details.item !== event ? { exception: marks.get(details.item.component) } : {}) }, details.item, details.startDate, details.endDate, occurrence.toString()))
           }
         } else if (datePart(event.endDate) >= startDate && datePart(event.startDate) <= endDate && component.getFirstPropertyValue('status') !== 'CANCELLED') {
-          result.entries.push(entryFor(path, index, event, event.startDate, event.endDate))
+          result.entries.push(entryFor(path, index, { fingerprint: marks.get(component)! }, event, event.startDate, event.endDate))
         }
       }
     } catch (error) { result.errors.push(String(error)) }
@@ -152,8 +192,9 @@ function timeFor(date: string, time: string | undefined, previous: ICAL.Time): I
   return next
 }
 
-function preserveCalendar(raw: string, original: ICAL.Component, edited: ICAL.Component): string {
+function preserveCalendar(raw: string, original: ICAL.Component, edited: ICAL.Component, removed?: number): string {
   const before = original.getAllSubcomponents(), after = edited.getAllSubcomponents()
+  const kept = removed === undefined ? before.length : before.length - 1
   const lines = raw.match(/[^\r\n]*(?:\r\n|\n|$)/g)?.filter(Boolean) ?? []
   let depth = 0, component = -1, block: string[] = [], output = ''
   for (const line of lines) {
@@ -164,8 +205,7 @@ function preserveCalendar(raw: string, original: ICAL.Component, edited: ICAL.Co
       block.push(line)
       if (end && depth === 2) {
         const old = before[component]
-        const key = (value: ICAL.Component): string => `${value.name}|${value.getFirstPropertyValue('uid') ?? value.getFirstPropertyValue('tzid') ?? ''}|${value.getFirstPropertyValue('recurrence-id') ?? ''}`
-        const next = after.find(value => key(value) === key(old))
+        const next = component === removed ? undefined : after[removed !== undefined && component > removed ? component - 1 : component]
         let serialized = next?.toString()
         if (serialized && /^VERSION:1\.0\s*$/m.test(raw) && old.getFirstProperty('rrule')?.toICALString() === next?.getFirstProperty('rrule')?.toICALString()) {
           const legacyRule = block.join('').replace(/\r?\n[ \t]/g, '').match(/^RRULE:(.+)$/m)?.[1].trim()
@@ -174,7 +214,7 @@ function preserveCalendar(raw: string, original: ICAL.Component, edited: ICAL.Co
         output += old?.toString() === next?.toString() ? block.join('') : serialized ? serialized + '\r\n' : ''
       }
     } else {
-      if (end && depth === 1) for (const added of after.slice(before.length)) output += added.toString() + '\r\n'
+      if (end && depth === 1) for (const added of after.slice(kept)) output += added.toString() + '\r\n'
       output += line
     }
     if (end) depth--
@@ -186,8 +226,9 @@ export function editCalendarFile(raw: string, entry: CalendarFileEntry, patch: C
   const legacy = /^VERSION:1\.0\s*$/m.test(raw)
   const root = parseRoot(raw)
   const original = new ICAL.Component(JSON.parse(JSON.stringify(root.toJSON())))
-  let component = root.getAllSubcomponents()[entry.component]
-  if (!component || String(component.getFirstPropertyValue('uid') ?? entry.component) !== String(entry.uid || entry.component)) throw new Error('Calendar component changed. Reload before saving.')
+  const located = locate(root, entry, scope === 'occurrence')
+  const master = located.component
+  let component = master
   if (entry.period !== undefined) {
     let index = 0
     for (const property of component.getAllProperties('freebusy')) {
@@ -207,17 +248,15 @@ export function editCalendarFile(raw: string, entry: CalendarFileEntry, patch: C
     throw new Error('Availability period no longer exists.')
   }
   if (scope === 'occurrence' && entry.recurrenceId) {
-    const existing = root.getAllSubcomponents('vevent').find(candidate => candidate.getFirstPropertyValue('uid') === entry.uid && String(candidate.getFirstPropertyValue('recurrence-id')) === entry.recurrenceId)
-    if (existing) component = existing
+    if (located.exception) component = located.exception
     else {
       component = new ICAL.Component(JSON.parse(JSON.stringify(component.toJSON())))
       for (const name of ['rrule', 'rdate', 'exdate']) component.removeAllProperties(name)
       const recurrence = ICAL.Time.fromString(entry.recurrenceId, undefined)
-      recurrence.zone = new ICAL.Event(root.getAllSubcomponents()[entry.component]).startDate.zone
+      recurrence.zone = new ICAL.Event(master).startDate.zone
       component.updatePropertyWithValue('recurrence-id', recurrence)
       if (!recurrence.isDate && !['UTC', 'floating'].includes(recurrence.zone.tzid)) component.getFirstProperty('recurrence-id')!.setParameter('tzid', recurrence.zone.tzid)
       if (legacy) {
-        const master = root.getAllSubcomponents()[entry.component]
         const excluded = new ICAL.Property('exdate')
         excluded.setValue(recurrence)
         if (!recurrence.isDate && !['UTC', 'floating'].includes(recurrence.zone.tzid)) excluded.setParameter('tzid', recurrence.zone.tzid)
@@ -263,7 +302,10 @@ export function editCalendarFile(raw: string, entry: CalendarFileEntry, patch: C
 }
 
 export async function saveCalendarFile(entry: CalendarFileEntry, patch: CalendarItemPatch, scope: 'occurrence' | 'series', baseline: { content: string; revisionToken: string }): Promise<void> {
-  const content = editCalendarFile(baseline.content, entry, patch, scope)
+  let content: string
+  try { content = editCalendarFile(baseline.content, entry, patch, scope) } catch (error) {
+    throw (error as { code?: string }).code === 'CALENDAR_ENTRY_CHANGED' ? refusal('calendar.error.entryChanged', 'CALENDAR_ENTRY_CHANGED') : error
+  }
   const result = await api.realm.writeTextDocumentGuarded(entry.path, content, baseline.revisionToken)
   if (!result.ok || result.editorConflict) throw new Error('Calendar file changed or could not be saved. Your draft is preserved.')
 }
@@ -309,8 +351,9 @@ export async function deleteCalendarFileEntry(entry: CalendarFileEntry, validate
   if (!baseline) throw new Error('Calendar file unavailable.')
   const root = parseRoot(baseline.content)
   const original = new ICAL.Component(JSON.parse(JSON.stringify(root.toJSON())))
-  const component = root.getAllSubcomponents()[entry.component]
-  if (!component || String(component.getFirstPropertyValue('uid') ?? entry.component) !== String(entry.uid || entry.component)) throw new Error('Calendar component no longer exists.')
+  let component: ICAL.Component
+  try { component = locate(root, entry, false).component } catch { throw refusal('calendar.error.entryChanged', 'CALENDAR_ENTRY_CHANGED') }
+  const removed = !entry.recurrenceId && entry.period === undefined ? entry.component : undefined
   if (entry.recurrenceId) {
     const property = new ICAL.Property('exdate')
     const recurrence = ICAL.Time.fromString(entry.recurrenceId, undefined)
@@ -327,6 +370,6 @@ export async function deleteCalendarFileEntry(entry: CalendarFileEntry, validate
     }
   } else root.removeSubcomponent(component)
   await validateBeforeEffect?.()
-  const saved = await api.realm.writeTextDocumentGuarded(entry.path, preserveCalendar(baseline.content, original, root), baseline.revisionToken)
+  const saved = await api.realm.writeTextDocumentGuarded(entry.path, preserveCalendar(baseline.content, original, root, removed), baseline.revisionToken)
   if (!saved.ok || saved.editorConflict) throw new Error('Calendar file changed. Reload before deleting.')
 }

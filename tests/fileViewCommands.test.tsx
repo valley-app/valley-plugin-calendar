@@ -184,3 +184,36 @@ describe('exact Calendar file action owners', () => {
     expect(fixture.command('file-view-inspect')).toMatchObject({ sideEffect: 'read', recovery: 'observational', idempotent: true })
   })
 })
+
+describe('stale Calendar file entries (landing 1.12)', () => {
+  const entryChanged = 'This entry changed in its calendar file. Nothing was changed; try again on the updated calendar.'
+  const outside = raw.replace('SUMMARY:Canopy survey', 'SUMMARY:Canopy count')
+  const chip = () => document.querySelector<HTMLElement>('.calendar-weekgrid-alldaycol .calendar-chip')
+  it('shows the refusal of a drag and of a delete from a list older than the file, and writes nothing', async () => {
+    const pointer = window.PointerEvent, width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth'), observer = globalThis.ResizeObserver
+    window.PointerEvent = MouseEvent as typeof PointerEvent
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 48 + 7 * 100 })
+    globalThis.ResizeObserver = class { constructor(private readonly cb: ResizeObserverCallback) {} observe(): void { this.cb([], this as unknown as ResizeObserver) } unobserve(): void {} disconnect(): void {} } as unknown as typeof ResizeObserver
+    try {
+      const fixture = setup(); render(<Calendar filePath={path} mountedView={mountedView} />); await fixture.ready()
+      await fixture.invoke({ type: 'select-week', date: '2026-09-28' })
+      await waitFor(() => expect(chip()).toBeTruthy())
+      await fixture.mock.api.realm.writeFile(path, outside)
+      fireEvent.pointerDown(chip()!, { clientX: 100, clientY: 10, pointerId: 1, button: 0 })
+      fireEvent.pointerMove(chip()!, { clientX: 300, clientY: 10, pointerId: 1 })
+      fireEvent.pointerUp(chip()!, { clientX: 300, clientY: 10, pointerId: 1 })
+      await waitFor(() => expect(fixture.mock.api.ui.confirm).toHaveBeenCalledWith(expect.objectContaining({ title: 'Entry not changed', message: entryChanged })))
+      vi.mocked(fixture.mock.api.ui.confirm).mockClear()
+      fireEvent.contextMenu(chip()!)
+      await waitFor(() => expect(fixture.mock.menus.at(-1)?.map(item => item.label)).toContain('Delete'))
+      await act(async () => { await fixture.mock.menus.at(-1)?.find(item => item.label === 'Delete')?.onSelect?.({ newTab: false }) })
+      await act(async () => { await fixture.mock.menus.at(-1)?.find(item => item.label === 'Yes, delete')?.onSelect?.({ newTab: false }) })
+      await waitFor(() => expect(fixture.mock.api.ui.confirm).toHaveBeenCalledWith(expect.objectContaining({ title: 'Entry not changed', message: entryChanged })))
+      expect(await fixture.mock.api.realm.readFile(path)).toBe(outside)
+    } finally {
+      window.PointerEvent = pointer
+      if (width) Object.defineProperty(HTMLElement.prototype, 'clientWidth', width)
+      globalThis.ResizeObserver = observer
+    }
+  })
+})

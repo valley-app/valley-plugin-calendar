@@ -148,3 +148,87 @@ it('extracts relative and absolute display alarms without adding a default alarm
   expect(entries.map(entry => entry.alarmTimes?.map(alarm => new Date(alarm.at).toISOString()))).toEqual([['2026-09-28T08:50:00.000Z'], ['2026-09-29T08:50:00.000Z']])
   expect(read(wrap(event())).entries[0].alarmTimes ?? []).toEqual([])
 })
+
+describe('calendar file entry identity (landing 1.12)', () => {
+  const changed = 'This event changed elsewhere. Your draft is preserved. Cancel to load the latest version.'
+  const entryChanged = 'This entry changed in its calendar file. Nothing was changed; try again on the updated calendar.'
+  const sharedUid = 'This series shares its UID with another series in the file. Edit the whole series instead.'
+  const plain = (summary: string, day: string) => `BEGIN:VEVENT\r\nDTSTAMP:20260928T080000Z\r\nDTSTART;VALUE=DATE:${day}\r\nSUMMARY:${summary}\r\nEND:VEVENT`
+  const alder = plain('Alder', '20260928'), xylem = plain('Xylem', '20260929'), birch = plain('Birch', '20260930')
+  const series = (start: string, summary: string, extra = '') => `BEGIN:VEVENT\r\nUID:shared\r\nDTSTAMP:20260928T080000Z\r\nDTSTART:${start}\r\nDTEND:${start.replace('T09', 'T10')}\r\nRRULE:FREQ=DAILY;COUNT=3\r\nSUMMARY:${summary}\r\n${extra}END:VEVENT`
+  const exception = (summary: string, uid = 'forest') => `BEGIN:VEVENT\r\nUID:${uid}\r\nDTSTAMP:20260928T080000Z\r\nRECURRENCE-ID;VALUE=DATE:20260929\r\nDTSTART;VALUE=DATE:20260929\r\nSUMMARY:${summary}\r\nEND:VEVENT`
+  const titles = (raw: string) => read(raw).entries.map(entry => entry.title)
+
+  it('refuses a stale entry when [A, A] became [X, A, A] and leaves the file as it was', () => {
+    const second = read(wrap(`${alder}\r\n${alder}`)).entries[1]
+    const now = wrap(`${xylem}\r\n${alder}\r\n${alder}`)
+    expect(() => editCalendarFile(now, second, { title: 'Beech', date: second.date }, 'series')).toThrow(changed)
+  })
+  it('writes into the exact entry among equal entries without UID', () => {
+    const raw = wrap(`${xylem}\r\n${alder}\r\n${alder}`)
+    const saved = editCalendarFile(raw, read(raw).entries[2], { title: 'Beech', date: '2026-09-28' }, 'series')
+    expect(titles(saved)).toEqual(['Xylem', 'Alder', 'Beech'])
+    const first = editCalendarFile(raw, read(raw).entries[0], { title: 'Phloem', date: '2026-09-29' }, 'series')
+    expect(titles(first)).toEqual(['Phloem', 'Alder', 'Alder'])
+  })
+  it('refuses an entry without UID whose place now holds another entry', () => {
+    const stale = read(wrap(`${alder}\r\n${birch}`)).entries[0]
+    expect(() => editCalendarFile(wrap(`${birch}\r\n${alder}`), stale, { title: 'Beech', date: stale.date }, 'series')).toThrow(changed)
+  })
+  it('refuses an entry changed outside between opening and saving, and allows a change to another entry', () => {
+    const raw = wrap(`${event()}\r\n${alder}`)
+    const opened = read(raw).entries[0]
+    expect(() => editCalendarFile(raw.replace('Canopy survey', 'Canopy count'), opened, { title: 'Beech', date: opened.date }, 'series')).toThrow(changed)
+    const saved = editCalendarFile(raw.replace('Alder', 'Alder grove'), opened, { title: 'Beech', date: opened.date, endDate: opened.endDate }, 'series')
+    expect(titles(saved)).toEqual(['Beech', 'Alder grove'])
+  })
+  it('refuses an occurrence whose exception was added or changed outside', () => {
+    const raw = wrap(event('RRULE:FREQ=DAILY;COUNT=3\r\n'))
+    const opened = read(raw).entries[1]
+    expect(() => editCalendarFile(wrap(`${event('RRULE:FREQ=DAILY;COUNT=3\r\n')}\r\n${exception('Moss')}`), opened, { title: 'Beech', date: opened.date }, 'occurrence')).toThrow(changed)
+    const withException = wrap(`${event('RRULE:FREQ=DAILY;COUNT=3\r\n')}\r\n${exception('Moss')}`)
+    const fromException = read(withException).entries[1]
+    expect(fromException.title).toBe('Moss')
+    expect(() => editCalendarFile(withException.replace('SUMMARY:Moss', 'SUMMARY:Lichen'), fromException, { title: 'Beech', date: fromException.date }, 'occurrence')).toThrow(changed)
+    expect(titles(editCalendarFile(withException, fromException, { title: 'Beech', date: fromException.date }, 'occurrence'))).toEqual(['Canopy survey', 'Beech', 'Canopy survey'])
+  })
+  it('never writes into the exception of another series with the same UID', () => {
+    const raw = wrap(`${series('20260928T090000Z', 'First')}\r\n${series('20260929T090000Z', 'Second')}\r\nBEGIN:VEVENT\r\nUID:shared\r\nDTSTAMP:20260928T080000Z\r\nRECURRENCE-ID:20260930T090000Z\r\nDTSTART:20260930T110000Z\r\nDTEND:20260930T120000Z\r\nSUMMARY:Second moved\r\nEND:VEVENT`)
+    const first = read(raw).entries.find(entry => entry.component === 0 && entry.date === '2026-09-30')!
+    expect(() => editCalendarFile(raw, first, { title: 'Beech', date: first.date, startTime: '09:00', endTime: '10:00' }, 'occurrence')).toThrow(sharedUid)
+    const saved = editCalendarFile(raw, first, { title: 'First renamed', date: first.date, startTime: '09:00', endTime: '10:00' }, 'series')
+    expect(saved).toContain('SUMMARY:Second moved')
+    expect(saved).toContain('SUMMARY:First renamed')
+  })
+  it('still saves ordinary, occurrence and series edits, twice in a row and after an undo', () => {
+    const raw = wrap(event('RRULE:FREQ=DAILY;COUNT=3\r\n'))
+    const once = editCalendarFile(raw, read(raw).entries[1], { title: 'Moss', date: '2026-09-29' }, 'occurrence')
+    const twice = editCalendarFile(once, read(once).entries[1], { title: 'Lichen', date: '2026-09-29' }, 'occurrence')
+    expect(titles(twice)).toEqual(['Canopy survey', 'Lichen', 'Canopy survey'])
+    expect(twice.match(/RECURRENCE-ID/g)).toHaveLength(1)
+    const all = editCalendarFile(twice, read(twice).entries[0], { title: 'Ferns', date: '2026-09-28' }, 'series')
+    expect(titles(all)).toEqual(['Ferns', 'Lichen', 'Ferns'])
+    const plainRaw = wrap(event())
+    const edited = editCalendarFile(plainRaw, read(plainRaw).entries[0], { title: 'Beech', date: '2026-09-28', endDate: '2026-09-30' }, 'series')
+    const again = editCalendarFile(edited, read(edited).entries[0], { title: 'Birch', date: '2026-09-28', endDate: '2026-09-30' }, 'series')
+    expect(titles(again)).toEqual(['Birch'])
+    expect(() => editCalendarFile(plainRaw, read(edited).entries[0], { title: 'Oak', date: '2026-09-28' }, 'series')).toThrow(changed)
+    expect(titles(editCalendarFile(plainRaw, read(plainRaw).entries[0], { title: 'Oak', date: '2026-09-28', endDate: '2026-09-30' }, 'series'))).toEqual(['Oak'])
+  })
+  it('refuses to move or delete a stale entry and writes nothing', async () => {
+    const mock = createMockValleyApi()
+    const dispose = initRuntime({ ...mock.api, React })
+    for (const key of ['readTextDocument', 'writeTextDocumentGuarded', 'writeFile'] as const) vi.spyOn(mock.api.realm, key)
+    const stale = read(wrap(`${alder}\r\n${birch}`)).entries[0]
+    const now = wrap(`${birch}\r\n${alder}`)
+    vi.mocked(mock.api.realm.readTextDocument).mockResolvedValue({ content: now, revisionToken: 'now' } as never)
+    vi.mocked(mock.api.realm.writeTextDocumentGuarded).mockResolvedValue({ ok: true } as never)
+    await expect(saveCalendarFile(stale, { date: '2026-10-01' }, 'occurrence', { content: now, revisionToken: 'now' })).rejects.toThrow(entryChanged)
+    await expect(deleteCalendarFileEntry(stale)).rejects.toThrow(entryChanged)
+    expect(mock.api.realm.writeTextDocumentGuarded).not.toHaveBeenCalled()
+    const fresh = read(now).entries[1]
+    await deleteCalendarFileEntry(fresh)
+    expect(titles(vi.mocked(mock.api.realm.writeTextDocumentGuarded).mock.calls[0][1])).toEqual(['Birch'])
+    await dispose()
+  })
+})

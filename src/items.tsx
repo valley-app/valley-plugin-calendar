@@ -548,6 +548,10 @@ export function eventMenuItems(item: CalItem): UiMenuItem[] {
   return items
 }
 
+export function showRefusal(reason: unknown): void {
+  void api.ui.confirm({ title: uiText('calendar.error.notChanged'), message: reason instanceof Error ? reason.message : String(reason), actions: [{ label: uiText('calendar.editor.close'), value: 'close' }] }).catch(() => {})
+}
+
 export async function persistItemMove(
   item: CalItem,
   date: string,

@@ -334,3 +334,46 @@ describe('QuickAdd attachments and links', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 })
+
+describe('QuickAdd on a stale Calendar file entry (landing 1.12)', () => {
+  const quickAdd = async (owner: CalendarFileEditor, content: string, value: string) => {
+    const file = parseCalendarFile(content, path, '2026-09-01', '2026-10-31').entries[0]
+    const close = vi.fn()
+    const rendered = render(<QuickAdd state={{ date: file.date, editItem: { ...file, kind: 'file', filePath: path, file } }} groups={[]} fileEditor={owner} onClose={close} onAdded={vi.fn()} />)
+    const title = await screen.findByLabelText('Title')
+    fireEvent.change(title, { target: { value } })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save' })) })
+    return { close, rendered, title }
+  }
+  const started = async (mountId: string) => {
+    const owner = new CalendarFileEditor(path, { ...mountedView, mountId })
+    const stop = owner.start()
+    disposals.push(stop)
+    await waitFor(() => expect(owner.getSnapshot().readiness).toBe('ready'))
+    return { owner, stop }
+  }
+  it('refuses a save from a list older than the file and keeps what was typed', async () => {
+    const fixture = setup()
+    fixture.changeDisk(raw.replace('Canopy survey', 'Canopy count'))
+    const { owner } = await started('calendar-stale')
+    const { close, rendered, title } = await quickAdd(owner, raw, 'Bäume')
+    expect(await screen.findByRole('alert')).toHaveTextContent('This event changed elsewhere. Your draft is preserved. Cancel to load the latest version.')
+    expect(title).toHaveValue('Bäume')
+    expect(close).not.toHaveBeenCalled()
+    expect(fixture.mutations).not.toHaveBeenCalled()
+    expect(fixture.disk()).toContain('SUMMARY:Canopy count')
+    rendered.unmount()
+  })
+  it('saves twice in a row from the current file', async () => {
+    const fixture = setup()
+    for (const [index, value] of ['Bäume', 'Birken'].entries()) {
+      const { owner, stop } = await started(`calendar-${index}`)
+      const { close, rendered } = await quickAdd(owner, fixture.disk(), value)
+      await waitFor(() => expect(close).toHaveBeenCalledOnce())
+      expect(fixture.disk()).toContain(`SUMMARY:${value}`)
+      rendered.unmount()
+      act(() => stop())
+    }
+    expect(fixture.mutations).toHaveBeenCalledTimes(2)
+  })
+})
