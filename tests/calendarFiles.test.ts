@@ -150,7 +150,7 @@ it('extracts relative and absolute display alarms without adding a default alarm
 })
 
 describe('calendar file entry identity (landing 1.12)', () => {
-  const changed = 'This event changed elsewhere. Your draft is preserved. Cancel to load the latest version.'
+  const changed = 'This entry changed in its calendar file. Nothing was changed; try again on the updated calendar.'
   const entryChanged = 'This entry changed in its calendar file. Nothing was changed; try again on the updated calendar.'
   const sharedUid = 'This series shares its UID with another series in the file. Edit the whole series instead.'
   const plain = (summary: string, day: string) => `BEGIN:VEVENT\r\nDTSTAMP:20260928T080000Z\r\nDTSTART;VALUE=DATE:${day}\r\nSUMMARY:${summary}\r\nEND:VEVENT`
@@ -231,4 +231,74 @@ describe('calendar file entry identity (landing 1.12)', () => {
     expect(titles(vi.mocked(mock.api.realm.writeTextDocumentGuarded).mock.calls[0][1])).toEqual(['Birch'])
     await dispose()
   })
+})
+
+describe('calendar file entry identity, reader findings (landing 1.12)', () => {
+  const zone = 'BEGIN:VTIMEZONE\r\nTZID:Forest/Seasonal\r\nBEGIN:STANDARD\r\nDTSTART:19701025T030000\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nRRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU\r\nEND:STANDARD\r\nBEGIN:DAYLIGHT\r\nDTSTART:19700329T020000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU\r\nEND:DAYLIGHT\r\nEND:VTIMEZONE'
+  const sharedUid = 'This series shares its UID with another series in the file. Edit the whole series instead.'
+  const titles = (raw: string) => read(raw).entries.map(entry => entry.title)
+  const daily = (extra = '') => `BEGIN:VEVENT\r\n${extra}DTSTAMP:20260928T080000Z\r\nDTSTART:20260928T090000Z\r\nDTEND:20260928T100000Z\r\nRRULE:FREQ=DAILY;COUNT=4\r\nSUMMARY:Daily\r\nEND:VEVENT`
+  const single = 'BEGIN:VEVENT\r\nDTSTAMP:20260928T080000Z\r\nDTSTART:20260930T140000Z\r\nDTEND:20260930T150000Z\r\nSUMMARY:Single\r\nEND:VEVENT'
+  const deleted = async (raw: string, entry: ReturnType<typeof read>['entries'][number]): Promise<string> => {
+    const mock = createMockValleyApi()
+    const dispose = initRuntime({ ...mock.api, React })
+    vi.spyOn(mock.api.realm, 'readTextDocument').mockResolvedValue({ content: raw, revisionToken: 'now' } as never)
+    const write = vi.spyOn(mock.api.realm, 'writeTextDocumentGuarded').mockResolvedValue({ ok: true } as never)
+    try { await deleteCalendarFileEntry(entry); return write.mock.calls[0][1] } finally { await dispose() }
+  }
+  it('edits, moves and deletes an occurrence whose exception names its RECURRENCE-ID in UTC (F1)', async () => {
+    const raw = wrap(`${zone}\r\nBEGIN:VEVENT\r\nUID:seasonal\r\nDTSTAMP:20260928T080000Z\r\nDTSTART;TZID=Forest/Seasonal:20261024T090000\r\nDTEND;TZID=Forest/Seasonal:20261024T100000\r\nRRULE:FREQ=DAILY;COUNT=3\r\nSUMMARY:Dawn count\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:seasonal\r\nDTSTAMP:20260928T080000Z\r\nRECURRENCE-ID:20261025T080000Z\r\nDTSTART;TZID=Forest/Seasonal:20261025T110000\r\nDTEND;TZID=Forest/Seasonal:20261025T120000\r\nSUMMARY:Later count\r\nEND:VEVENT`)
+    const later = read(raw).entries[1]
+    expect(later).toMatchObject({ title: 'Later count', startTime: '11:00' })
+    const edited = editCalendarFile(raw, later, { title: 'Moss count', date: later.date, startTime: '11:00', endTime: '12:00' }, 'occurrence')
+    expect(titles(edited)).toEqual(['Dawn count', 'Moss count', 'Dawn count'])
+    expect(edited.match(/RECURRENCE-ID/g)).toHaveLength(1)
+    expect(titles(editCalendarFile(raw, later, { title: 'Ferns', date: later.date, startTime: '09:00', endTime: '10:00' }, 'series'))).toEqual(['Ferns', 'Later count', 'Ferns'])
+    expect(read(await deleted(raw, later)).entries.map(entry => entry.date)).toEqual(['2026-10-24', '2026-10-26'])
+  })
+  it('edits, moves and deletes occurrences after a RANGE=THISANDFUTURE exception (F2)', async () => {
+    const raw = wrap(`${daily('UID:forest\r\n')}\r\nBEGIN:VEVENT\r\nUID:forest\r\nDTSTAMP:20260928T080000Z\r\nRECURRENCE-ID;RANGE=THISANDFUTURE:20260929T090000Z\r\nDTSTART:20260929T110000Z\r\nDTEND:20260929T120000Z\r\nSUMMARY:Later on\r\nEND:VEVENT`)
+    const entries = read(raw).entries
+    expect(entries.map(entry => entry.title)).toEqual(['Daily', 'Later on', 'Later on', 'Later on'])
+    expect(entries[1].exception).toBeDefined()
+    const third = entries[2]
+    expect(third.exception).toBeUndefined()
+    expect(read(editCalendarFile(raw, third, { title: 'Moss', date: third.date, startTime: '13:00', endTime: '14:00' }, 'occurrence')).entries.find(entry => entry.date === '2026-09-30')?.title).toBe('Moss')
+    expect(editCalendarFile(raw, third, { title: 'Ferns', date: third.date, startTime: '09:00', endTime: '10:00' }, 'series')).toContain('SUMMARY:Ferns')
+    expect(read(await deleted(raw, third)).entries.map(entry => entry.date)).toEqual(['2026-09-28', '2026-09-29', '2026-10-01'])
+    expect(() => editCalendarFile(raw.replace('SUMMARY:Later on', 'SUMMARY:Later still'), entries[1], { title: 'Moss', date: entries[1].date }, 'occurrence')).toThrow('This entry changed in its calendar file.')
+  })
+  it('edits an occurrence of a series without UID beside other entries without UID (F3)', () => {
+    const vcs = wrap(`${daily().replace('RRULE:FREQ=DAILY;COUNT=4', 'RRULE:D1 #4')}\r\n${single}`, '1.0')
+    const legacy = editCalendarFile(vcs, read(vcs).entries[1], { title: 'Daily moved', date: '2026-09-29', startTime: '11:00', endTime: '12:00' }, 'occurrence')
+    expect(titles(legacy).sort()).toEqual(['Daily', 'Daily', 'Daily', 'Daily moved', 'Single'])
+    const ics = wrap(`${daily()}\r\n${single}`)
+    const once = editCalendarFile(ics, read(ics).entries[1], { title: 'Daily moved', date: '2026-09-29', startTime: '11:00', endTime: '12:00' }, 'occurrence')
+    expect(titles(once)).toEqual(['Daily', 'Daily moved', 'Daily', 'Daily', 'Single'])
+    const twice = editCalendarFile(once, read(once).entries[1], { title: 'Daily moved again', date: '2026-09-29', startTime: '11:00', endTime: '12:00' }, 'occurrence')
+    expect(titles(twice)).toEqual(['Daily', 'Daily moved again', 'Daily', 'Daily', 'Single'])
+    expect(twice.match(/RECURRENCE-ID/g)).toHaveLength(1)
+    const two = wrap(`${daily()}\r\n${daily().replace('SUMMARY:Daily', 'SUMMARY:Other')}`)
+    expect(() => editCalendarFile(two, read(two).entries[1], { title: 'Moss', date: '2026-09-28' }, 'occurrence')).toThrow(sharedUid)
+  })
+  it('deletes a component with others after it and keeps them byte for byte (F5)', async () => {
+    const entry = (summary: string) => `BEGIN:VEVENT\r\nDTSTAMP:20260928T080000Z\r\nDTSTART;VALUE=DATE:20260928\r\nSUMMARY:${summary}\r\nEND:VEVENT`
+    const tail = 'BEGIN:VEVENT\r\nUID:moss\r\nDTSTART;VALUE=DATE:20260930\r\nSUMMARY:Moss and\r\n  lichens\r\nX-FOREST:keep\r\nEND:VEVENT'
+    const raw = wrap(`${entry('Alder')}\r\n${entry('Alder')}\r\n${entry('Birch')}\r\n${tail}`)
+    const saved = await deleted(raw, read(raw).entries[1])
+    expect(saved).toBe(wrap(`${entry('Alder')}\r\n${entry('Birch')}\r\n${tail}`))
+  })
+})
+
+it('keeps URL, ATTACH and CATEGORIES with their parameters when only the title changes (G2-gods2-ui-139)', () => {
+  const lines = ['URL;X-LABEL=Survey:https://example.com/survey', 'ATTACH;FMTTYPE=application/pdf:assets/map.pdf', 'CATEGORIES;LANGUAGE=de:Wald,Moos']
+  const raw = wrap(event(lines.map(line => `${line}\r\n`).join('')))
+  const item = read(raw).entries[0]
+  const saved = editCalendarFile(raw, item, { title: 'Bäume', date: item.date, endDate: item.endDate, urls: item.urls, attachments: item.attachments, tags: item.tags }, 'series')
+  for (const line of lines) expect(saved).toContain(`\r\n${line}\r\n`)
+  const changed = editCalendarFile(raw, item, { title: 'Bäume', date: item.date, endDate: item.endDate, urls: [...item.urls!, 'https://example.com/more'], attachments: [], tags: ['Wald'] }, 'series')
+  expect(changed).toContain('\r\nURL;X-LABEL=Survey:https://example.com/survey\r\n')
+  expect(changed).toContain('\r\nURL:https://example.com/more\r\n')
+  expect(changed).not.toContain('ATTACH')
+  expect(read(changed).entries[0]).toMatchObject({ title: 'Bäume', tags: ['Wald'] })
 })

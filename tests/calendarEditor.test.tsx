@@ -357,7 +357,7 @@ describe('QuickAdd on a stale Calendar file entry (landing 1.12)', () => {
     fixture.changeDisk(raw.replace('Canopy survey', 'Canopy count'))
     const { owner } = await started('calendar-stale')
     const { close, rendered, title } = await quickAdd(owner, raw, 'Bäume')
-    expect(await screen.findByRole('alert')).toHaveTextContent('This event changed elsewhere. Your draft is preserved. Cancel to load the latest version.')
+    expect(await screen.findByRole('alert')).toHaveTextContent('This entry changed in its calendar file. Nothing was changed; try again on the updated calendar.')
     expect(title).toHaveValue('Bäume')
     expect(close).not.toHaveBeenCalled()
     expect(fixture.mutations).not.toHaveBeenCalled()
