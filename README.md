@@ -1,4 +1,69 @@
-# Calendar
+<p align="center">
+  <img src="gallery/icon.svg" width="80" height="80" alt="">
+</p>
+
+<h1 align="center">Calendar</h1>
+
+<p align="center">
+  Plan your days with events, dated notes and tasks in one place: a full month, week and year view beside a live agenda, and a compact calendar that follows you in the sidebar.
+</p>
+
+<p align="center">
+  <a href="https://github.com/valley-app"><img src="https://img.shields.io/badge/Valley-core%20plugin-4163e4" alt="Valley core plugin"></a>
+  <a href="manifest.json"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fvalley-app%2Fvalley-plugin-calendar%2Fmain%2Fmanifest.json&query=%24.version&label=version&color=4163e4" alt="Version"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/valley-app/valley-plugin-calendar?color=4163e4" alt="License"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/valley-app"><img src="https://github.com/valley-app.png?size=56" width="28" height="28" alt="" align="center"></a>&nbsp;
+  A plugin for <a href="https://github.com/valley-app">Valley</a> by <a href="https://github.com/valley-app">valley</a>
+</p>
+
+<br>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="gallery/dark/month.png">
+  <img src="gallery/light/month.png" alt="Month view beside the agenda, with grouped events, note dates and deadlines">
+</picture>
+
+## Month, week and year
+
+Switch between **Week**, **Month** and **Year** with one click. The agenda column next to the grid lists what is coming up, with tasks you can tick off right there.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="gallery/dark/week.png">
+  <img src="gallery/light/week.png" alt="Week view with timed events, all-day items and the current time">
+</picture>
+
+The week view shows timed events on an hourly grid, with all-day items and tasks above it and a line for the current time.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="gallery/dark/editor.png">
+  <img src="gallery/light/editor.png" alt="Editing an event with its group, place and time">
+</picture>
+
+Double-click an event to change its time, group or place in a small editor right on the grid. Groups and subgroups give every entry its colour, and the agenda can show one group at a time.
+
+## Always in reach
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="gallery/dark/sidebar.png">
+  <img src="gallery/light/sidebar.png" alt="Compact calendar in the right sidebar next to a dated meeting note">
+</picture>
+
+Open Calendar in the right sidebar to keep a compact month and the day's agenda next to whatever you are writing. The main calendar and the sidebar keep their own view, so changing one never resets the other.
+
+## Your files, your dates
+
+- **Calendar files.** `.ics`, `.ifb` and `.vcs` files in your Calendar folder open in an editable view, with recurrence, exceptions and time zones kept intact.
+- **Note dates.** Notes with a date property, such as daily notes or project meetings, appear on their day.
+- **From other plugins.** To-Do tasks and Contacts birthdays show up automatically, each with its own icon.
+
+Everything stays in your realm. Calendar does not sign in to accounts or sync remote calendars.
+
+---
+
+## About this repository
 
 Event and todo planner: left-sidebar agenda, right-sidebar compact calendar, and a full workspace page with month/week/year grids beside a live agenda column.
 
