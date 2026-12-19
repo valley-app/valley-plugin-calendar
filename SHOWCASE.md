@@ -2,7 +2,7 @@
 
 Plan your days with events, dated notes and tasks in one place: a full month, week and year view beside a live agenda, and a compact calendar that follows you in the sidebar.
 
-![Month view beside the agenda, with events, tasks and note dates](gallery/dark/month.png)
+![Month view beside the agenda, with grouped events, note dates and deadlines](gallery/dark/month.png)
 
 ## Month, week and year
 
@@ -12,11 +12,13 @@ Switch between **Week**, **Month** and **Year** with one click. The agenda colum
 
 The week view shows timed events on an hourly grid, with all-day items and tasks above it and a line for the current time.
 
-![Year view with every month of 2026](gallery/dark/year.png)
+![Editing an event with its group, place and time](gallery/dark/editor.png)
+
+Double-click an event to change its time, group or place in a small editor right on the grid. Groups and subgroups give every entry its colour, and the agenda can show one group at a time.
 
 ## Always in reach
 
-![Compact calendar in the right sidebar next to a dated note](gallery/dark/sidebar.png)
+![Compact calendar in the right sidebar next to a dated meeting note](gallery/dark/sidebar.png)
 
 Open Calendar in the right sidebar to keep a compact month and the day's agenda next to whatever you are writing. The main calendar and the sidebar keep their own view, so changing one never resets the other.
 

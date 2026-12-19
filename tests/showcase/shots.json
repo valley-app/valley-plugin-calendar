@@ -1,0 +1,27 @@
+{
+  "realm": "preview",
+  "viewport": { "width": 1600, "height": 1000, "deviceScaleFactor": 1 },
+  "themes": ["dark", "light"],
+  "shots": [
+    {
+      "name": "month",
+      "alt": "Month view beside the agenda, with grouped events, note dates and deadlines",
+      "steps": ["key:Escape", "open:calendar", "side:calendar", "close:left", "click:calendar|[role=tab]|Month", "click:calendar|button|Today", "click:calendar|.calendar-day-cell.today .calendar-day-cell-head", "tryclick:calendar|.agenda-today-btn||left_sidebar", "blur:calendar", "blur:calendar|left_sidebar"]
+    },
+    {
+      "name": "week",
+      "alt": "Week view with timed events, all-day items and the current time",
+      "steps": ["key:Escape", "open:calendar", "close:", "click:calendar|[role=tab]|Week", "click:calendar|button|Today", "blur:calendar"]
+    },
+    {
+      "name": "editor",
+      "alt": "Editing an event with its group, place and time",
+      "steps": ["key:Escape", "open:calendar", "close:", "click:calendar|[role=tab]|Week", "click:calendar|button|Today", "dclick:calendar|[class*=block],[class*=event]|Usability tests", "blur:calendar"]
+    },
+    {
+      "name": "sidebar",
+      "alt": "Compact calendar in the right sidebar next to a dated meeting note",
+      "steps": ["key:Escape", "cmd:file:open|{\"path\":\"Meetings/Usability findings.md\"}", "right:calendar", "close:right", "click:calendar|[role=tab]|Month|right_sidebar", "click:calendar|.calendar-day-cell:not(.outside)|16|right_sidebar", "blur:calendar|right_sidebar"]
+    }
+  ]
+}
