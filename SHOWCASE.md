@@ -29,3 +29,5 @@ Open Calendar in the right sidebar to keep a compact month and the day's agenda 
 - **From other plugins.** To-Do tasks and Contacts birthdays show up automatically, each with its own icon.
 
 Everything stays in your realm. Calendar does not sign in to accounts or sync remote calendars.
+
+[repository]: https://github.com/valley-app/valley-plugin-calendar
