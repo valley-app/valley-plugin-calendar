@@ -454,7 +454,7 @@ export const calendarStyles = `
 
 .calendar-switcher-btn.active {
   background: var(--accent-color);
-  color: #fff;
+  color: var(--accent-button-text, #fff);
   border-radius: var(--radius-lg);
 }
 

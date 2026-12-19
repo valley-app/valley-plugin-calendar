@@ -93,7 +93,7 @@ export const eventEditorStyles = `/* ── Calendar editor modal ────�
   font-weight: var(--font-medium);
   cursor: pointer;
 }
-.calendar-quickadd-save { border: none; background: var(--accent-color); color: #fff; }
+.calendar-quickadd-save { border: none; background: var(--accent-color); color: var(--accent-button-text, #fff); }
 .calendar-quickadd-save:disabled { opacity: 0.5; cursor: default; }
 .calendar-quickadd-cancel {
   border: 1px solid var(--border-light);

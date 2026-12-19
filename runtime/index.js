@@ -484,7 +484,7 @@ override isMultiValue`);let n=t.length,r=0;if(this.removeAllValues(),n>0&&typeof
 
 .calendar-switcher-btn.active {
   background: var(--accent-color);
-  color: #fff;
+  color: var(--accent-button-text, #fff);
   border-radius: var(--radius-lg);
 }
 
@@ -881,7 +881,7 @@ override isMultiValue`);let n=t.length,r=0;if(this.removeAllValues(),n>0&&typeof
   font-weight: var(--font-medium);
   cursor: pointer;
 }
-.calendar-quickadd-save { border: none; background: var(--accent-color); color: #fff; }
+.calendar-quickadd-save { border: none; background: var(--accent-color); color: var(--accent-button-text, #fff); }
 .calendar-quickadd-save:disabled { opacity: 0.5; cursor: default; }
 .calendar-quickadd-cancel {
   border: 1px solid var(--border-light);
