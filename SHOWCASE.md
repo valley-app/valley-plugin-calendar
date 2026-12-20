@@ -1,5 +1,7 @@
 # Calendar
 
+## Events, dated notes and tasks in one calendar
+
 Plan your days with events, dated notes and tasks in one place: a full month, week and year view beside a live agenda, and a compact calendar that follows you in the sidebar.
 
 ![Month view beside the agenda, with grouped events, note dates and deadlines](gallery/dark/month.png)
